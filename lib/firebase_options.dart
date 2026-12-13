@@ -41,48 +41,46 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyAJW0w-25X05R-JWUVRG-hGjJKr7rpkJ4E',
-    appId: '1:880941815126:web:4ff097e14f3ab4554272f7',
-    messagingSenderId: '880941815126',
-    projectId: 'syncobackend',
-    authDomain: 'syncobackend.firebaseapp.com',
-    storageBucket: 'syncobackend.firebasestorage.app',
-    measurementId: 'G-VFM403NQEE',
+    apiKey: 'AIzaSyBVE0t9Katu8eqyo7xv8HmKa2in6PQMgJU',
+    appId: '1:834040918148:web:728d876389b3dcff3752d1',
+    messagingSenderId: '834040918148',
+    projectId: 'synco-a1613',
+    authDomain: 'synco-a1613.firebaseapp.com',
+    storageBucket: 'synco-a1613.firebasestorage.app',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyAE8DaQA5tnv9IjpMRN6Xn9r9rOWbC7Hd8',
-    appId: '1:880941815126:android:8052fe1f5ebd1f3b4272f7',
-    messagingSenderId: '880941815126',
-    projectId: 'syncobackend',
-    storageBucket: 'syncobackend.firebasestorage.app',
+    apiKey: 'AIzaSyD62qZlxvACbx-GWaYLf51IKYfV-S06P-s',
+    appId: '1:834040918148:android:efcce7dceee424063752d1',
+    messagingSenderId: '834040918148',
+    projectId: 'synco-a1613',
+    storageBucket: 'synco-a1613.firebasestorage.app',
   );
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyBtR6uqpe3U1AZJgB7MWPkmwCg7hZhVDGU',
-    appId: '1:880941815126:ios:cc665b220556a8cf4272f7',
-    messagingSenderId: '880941815126',
-    projectId: 'syncobackend',
-    storageBucket: 'syncobackend.firebasestorage.app',
-    iosClientId: '880941815126-vph3ioee3opso6o3idv1f0lcimrcc2sl.apps.googleusercontent.com',
+    apiKey: 'AIzaSyC_3JMyOIyaCavWFsXdXxX-N1UXotCC4F0',
+    appId: '1:834040918148:ios:69c9bdbf431680bf3752d1',
+    messagingSenderId: '834040918148',
+    projectId: 'synco-a1613',
+    storageBucket: 'synco-a1613.firebasestorage.app',
+    iosClientId: '834040918148-16hokpeelpto5qrso45v66t139dflgmu.apps.googleusercontent.com',
     iosBundleId: 'com.hersync.app.hersync',
   );
   static const FirebaseOptions macos = FirebaseOptions(
-    apiKey: 'AIzaSyBtR6uqpe3U1AZJgB7MWPkmwCg7hZhVDGU',
-    appId: '1:880941815126:ios:cc665b220556a8cf4272f7',
-    messagingSenderId: '880941815126',
-    projectId: 'syncobackend',
-    storageBucket: 'syncobackend.firebasestorage.app',
-    iosClientId: '880941815126-vph3ioee3opso6o3idv1f0lcimrcc2sl.apps.googleusercontent.com',
+    apiKey: 'AIzaSyC_3JMyOIyaCavWFsXdXxX-N1UXotCC4F0',
+    appId: '1:834040918148:ios:69c9bdbf431680bf3752d1',
+    messagingSenderId: '834040918148',
+    projectId: 'synco-a1613',
+    storageBucket: 'synco-a1613.firebasestorage.app',
+    iosClientId: '834040918148-16hokpeelpto5qrso45v66t139dflgmu.apps.googleusercontent.com',
     iosBundleId: 'com.hersync.app.hersync',
   );
 
   static const FirebaseOptions windows = FirebaseOptions(
-    apiKey: 'AIzaSyAJW0w-25X05R-JWUVRG-hGjJKr7rpkJ4E',
-    appId: '1:880941815126:web:bdc349c01a2945ea4272f7',
-    messagingSenderId: '880941815126',
-    projectId: 'syncobackend',
-    authDomain: 'syncobackend.firebaseapp.com',
-    storageBucket: 'syncobackend.firebasestorage.app',
-    measurementId: 'G-K5T0KFH61S',
+    apiKey: 'AIzaSyBVE0t9Katu8eqyo7xv8HmKa2in6PQMgJU',
+    appId: '1:834040918148:web:868eefc2ea4bdff93752d1',
+    messagingSenderId: '834040918148',
+    projectId: 'synco-a1613',
+    authDomain: 'synco-a1613.firebaseapp.com',
+    storageBucket: 'synco-a1613.firebasestorage.app',
   );
 }

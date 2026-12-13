@@ -1,34 +1,41 @@
 {
   "project_info": {
-    "project_number": "880941815126",
-    "project_id": "syncobackend",
-    "storage_bucket": "syncobackend.firebasestorage.app"
+    "project_number": "834040918148",
+    "project_id": "synco-a1613",
+    "storage_bucket": "synco-a1613.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:880941815126:android:8052fe1f5ebd1f3b4272f7",
+        "mobilesdk_app_id": "1:834040918148:android:efcce7dceee424063752d1",
         "android_client_info": {
           "package_name": "com.hersync.app.hersync"
         }
       },
       "oauth_client": [
         {
-          "client_id": "880941815126-luab0d4a04bqamjo0fl1hpio3rlvk040.apps.googleusercontent.com",
+          "client_id": "834040918148-a8t1011lqenrs55pja5cf73u4bu007gv.apps.googleusercontent.com",
           "client_type": 3
         }
       ],
       "api_key": [
         {
-          "current_key": "AIzaSyAE8DaQA5tnv9IjpMRN6Xn9r9rOWbC7Hd8"
+          "current_key": "AIzaSyD62qZlxvACbx-GWaYLf51IKYfV-S06P-s"
         }
       ],
       "services": {
         "appinvite_service": {
           "other_platform_oauth_client": [
             {
-              "client_id": "880941815126-luab0d4a04bqamjo0fl1hpio3rlvk040.apps.googleusercontent.com",
+              "client_id": "834040918148-a8t1011lqenrs55pja5cf73u4bu007gv.apps.googleusercontent.com",
               "client_type": 3
+            },
+            {
+              "client_id": "834040918148-16hokpeelpto5qrso45v66t139dflgmu.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.hersync.app.hersync"
+              }
             }
           ]
         }

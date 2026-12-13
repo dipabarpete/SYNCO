@@ -48,21 +48,22 @@ class NotificationService {
     // so notifications are visible even while SYNCO is open.
     const DarwinInitializationSettings initializationSettingsIOS =
         DarwinInitializationSettings(
-      requestAlertPermission: false,
-      requestBadgePermission: false,
-      requestSoundPermission: false,
-      defaultPresentAlert: true,
-      defaultPresentBadge: true,
-      defaultPresentSound: true,
-      defaultPresentBanner: true,
-      defaultPresentList: true,
-    );
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+          defaultPresentAlert: true,
+          defaultPresentBadge: true,
+          defaultPresentSound: true,
+          defaultPresentBanner: true,
+          defaultPresentList: true,
+        );
 
-    const InitializationSettings initializationSettings = InitializationSettings(
-      android: initializationSettingsAndroid,
-      iOS: initializationSettingsIOS,
-      macOS: initializationSettingsIOS,
-    );
+    const InitializationSettings initializationSettings =
+        InitializationSettings(
+          android: initializationSettingsAndroid,
+          iOS: initializationSettingsIOS,
+          macOS: initializationSettingsIOS,
+        );
 
     try {
       await _plugin.initialize(
@@ -124,10 +125,11 @@ class NotificationService {
     try {
       final android = _plugin
           .resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>();
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       if (android != null) {
-        _exactAlarmsAvailable = await android.canScheduleExactNotifications() ??
-            false;
+        _exactAlarmsAvailable =
+            await android.canScheduleExactNotifications() ?? false;
       }
     } catch (e) {
       debugPrint('[NotificationService] Exact alarm detection failed: $e');
@@ -154,7 +156,8 @@ class NotificationService {
 
     final ios = _plugin
         .resolvePlatformSpecificImplementation<
-            IOSFlutterLocalNotificationsPlugin>();
+          IOSFlutterLocalNotificationsPlugin
+        >();
     if (ios != null) {
       try {
         final result = await ios.requestPermissions(
@@ -170,7 +173,8 @@ class NotificationService {
 
     final android = _plugin
         .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>();
+          AndroidFlutterLocalNotificationsPlugin
+        >();
     if (android != null) {
       try {
         final result = await android.requestNotificationsPermission();
@@ -193,7 +197,8 @@ class NotificationService {
     try {
       final android = _plugin
           .resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>();
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       if (android != null) {
         final enabled = await android.areNotificationsEnabled();
         return enabled ?? true;
@@ -201,7 +206,8 @@ class NotificationService {
 
       final ios = _plugin
           .resolvePlatformSpecificImplementation<
-              IOSFlutterLocalNotificationsPlugin>();
+            IOSFlutterLocalNotificationsPlugin
+          >();
       if (ios != null) {
         final settings = await ios.checkPermissions();
         // Null means permissions were never queried; assume allowed so the
@@ -224,7 +230,8 @@ class NotificationService {
     try {
       final android = _plugin
           .resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>();
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       if (android == null) return;
       if (!(await android.canScheduleExactNotifications() ?? false)) {
         await android.requestExactAlarmsPermission();
@@ -367,7 +374,7 @@ class NotificationService {
           .doc(userId)
           .collection('notifications')
           .doc();
-          
+
       final notification = AppNotification(
         id: docRef.id,
         title: title,
@@ -396,7 +403,9 @@ class NotificationService {
       id: id,
       title: title,
       body: body,
-      scheduledDate: tz.TZDateTime.now(tz.local).add(const Duration(seconds: 1)),
+      scheduledDate: tz.TZDateTime.now(
+        tz.local,
+      ).add(const Duration(seconds: 1)),
       matchDateTimeComponents: null,
       payload: payload,
     );
@@ -431,7 +440,7 @@ class NotificationService {
     if (thirtyMinsBefore.isAfter(now)) {
       final tz30 = tz.TZDateTime.from(thirtyMinsBefore, tz.local);
       await schedule(
-        id: (appointmentId + '_30').hashCode,
+        id: ('${appointmentId}_30').hashCode,
         title: 'Upcoming Appointment',
         body: 'Your appointment with Dr. $doctorName is in 30 minutes.',
         scheduledDate: tz30,
@@ -463,7 +472,7 @@ class NotificationService {
     if (start.isAfter(now)) {
       final tzStart = tz.TZDateTime.from(start, tz.local);
       await schedule(
-        id: (appointmentId + '_start').hashCode,
+        id: ('${appointmentId}_start').hashCode,
         title: "It's Time for Your Appointment!",
         body: "It's time for your appointment with Dr. $doctorName.",
         scheduledDate: tzStart,

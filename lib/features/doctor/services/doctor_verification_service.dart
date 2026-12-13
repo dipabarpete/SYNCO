@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb;
@@ -44,11 +43,15 @@ class DoctorVerificationService {
     try {
       final doctorsDoc = await db.collection('doctors').doc(uid).get();
       if (doctorsDoc.exists) return true;
-      final verificationDoc =
-          await db.collection('doctor_verifications').doc(uid).get();
+      final verificationDoc = await db
+          .collection('doctor_verifications')
+          .doc(uid)
+          .get();
       return verificationDoc.exists;
     } catch (e) {
-      debugPrint('[DOCTOR_PORTAL] Warning: error checking hasDoctorRecord for $uid: $e');
+      debugPrint(
+        '[DOCTOR_PORTAL] Warning: error checking hasDoctorRecord for $uid: $e',
+      );
       return false;
     }
   }
@@ -63,7 +66,9 @@ class DoctorVerificationService {
       if (!doc.exists || doc.data() == null) return null;
       return DoctorVerification.fromMap(Map<String, dynamic>.from(doc.data()!));
     } catch (e) {
-      debugPrint('[DOCTOR_PORTAL] Warning: error fetching getVerification for $uid: $e');
+      debugPrint(
+        '[DOCTOR_PORTAL] Warning: error fetching getVerification for $uid: $e',
+      );
       return null;
     }
   }
@@ -104,11 +109,7 @@ class DoctorVerificationService {
       }
       uid = current.uid;
     } else {
-      uid = await _resolveAccount(
-        auth: auth,
-        email: email,
-        password: password,
-      );
+      uid = await _resolveAccount(auth: auth, email: email, password: password);
     }
 
     // 1. Upload selected files. This happens only now, on explicit submit.
@@ -146,44 +147,37 @@ class DoctorVerificationService {
     );
 
     // 2. Save the private verification record.
-    await db.collection('doctor_verifications').doc(uid).set(
-          {
-            ...finalData.toMap(),
-            'updatedAt': DateTime.now().toIso8601String(),
-          },
-          SetOptions(merge: true),
-        );
+    await db.collection('doctor_verifications').doc(uid).set({
+      ...finalData.toMap(),
+      'updatedAt': DateTime.now().toIso8601String(),
+    }, SetOptions(merge: true));
 
     // 3. Create / update the public doctor profile. Sensitive documents are
     // never written here.
     final profile = _buildDoctorProfile(uid, finalData);
     final profileMap = profile.toMap();
     profileMap['email'] = email.trim();
-    await db.collection('doctors').doc(uid).set(
-          profileMap,
-          SetOptions(merge: true),
-        );
+    await db
+        .collection('doctors')
+        .doc(uid)
+        .set(profileMap, SetOptions(merge: true));
 
     // 4. Keep the shared user profile in sync so the auth gateway routes the
     // doctor to the Doctor Portal on future logins.
-    await db.collection('users').doc(uid).set(
-          {
-            'name': finalData.fullName,
-            'email': email.trim(),
-            'avatar_url': finalData.profilePhoto?.url ?? '',
-            'role': 'doctor',
-            'onboarding_completed': true,
-            'updated_at': DateTime.now().toIso8601String(),
-          },
-          SetOptions(merge: true),
-        );
+    await db.collection('users').doc(uid).set({
+      'name': finalData.fullName,
+      'email': email.trim(),
+      'avatar_url': finalData.profilePhoto?.url ?? '',
+      'role': 'doctor',
+      'onboarding_completed': true,
+      'updated_at': DateTime.now().toIso8601String(),
+    }, SetOptions(merge: true));
 
     // 5. Mirror the display name on the authentication profile.
     try {
       await auth.currentUser?.updateDisplayName(finalData.fullName);
       if (finalData.profilePhoto != null) {
-        await auth.currentUser
-            ?.updatePhotoURL(finalData.profilePhoto!.url);
+        await auth.currentUser?.updatePhotoURL(finalData.profilePhoto!.url);
       }
     } catch (_) {
       // Non-fatal: profile data is already stored in Firestore.
@@ -256,7 +250,8 @@ class DoctorVerificationService {
     final primarySpecialization = data.specializations.isNotEmpty
         ? data.specializations.first
         : 'General Medicine';
-    final hasPractice = data.clinicName.trim().isNotEmpty ||
+    final hasPractice =
+        data.clinicName.trim().isNotEmpty ||
         data.clinicLocation.trim().isNotEmpty;
 
     return Doctor(
@@ -264,8 +259,9 @@ class DoctorVerificationService {
       name: data.fullName,
       specialization: primarySpecialization,
       specializations: data.specializations,
-      qualifications:
-          data.qualification.trim().isNotEmpty ? [data.qualification] : const [],
+      qualifications: data.qualification.trim().isNotEmpty
+          ? [data.qualification]
+          : const [],
       licenseId: data.registrationNumber.trim().isEmpty
           ? null
           : data.registrationNumber.trim(),
@@ -274,17 +270,16 @@ class DoctorVerificationService {
       reviewCount: 0,
       consultationFee: 50,
       availability: 'Available Today',
-      mode: hasPractice
-          ? ConsultationMode.offline
-          : ConsultationMode.online,
-      clinicName: data.clinicName.trim().isEmpty ? null : data.clinicName.trim(),
+      mode: hasPractice ? ConsultationMode.offline : ConsultationMode.online,
+      clinicName: data.clinicName.trim().isEmpty
+          ? null
+          : data.clinicName.trim(),
       clinicLocation: data.clinicLocation.trim().isEmpty
           ? null
           : data.clinicLocation.trim(),
       photoUrl: data.profilePhoto?.url,
       isVerified: false,
-      about:
-          'Newly registered $primarySpecialization practitioner on SYNCO.',
+      about: 'Newly registered $primarySpecialization practitioner on SYNCO.',
       availableDays: const [],
       timeSlots: const [],
     );
