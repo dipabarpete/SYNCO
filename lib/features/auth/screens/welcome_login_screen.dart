@@ -211,12 +211,15 @@ class WelcomeLoginScreen extends ConsumerWidget {
                                 children: [
                                   const GoogleLogoIcon(size: 22),
                                   const SizedBox(width: 14),
-                                  Text(
-                                    'Continue with Google',
-                                    style: GoogleFonts.inter(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.textDark,
+                                  Flexible(
+                                    child: Text(
+                                      'Continue with Google',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.inter(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.textDark,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -299,12 +302,15 @@ class WelcomeLoginScreen extends ConsumerWidget {
                                 size: 22,
                               ),
                               const SizedBox(width: 12),
-                              Text(
-                                'Continue with Phone',
-                                style: GoogleFonts.inter(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white,
+                              Flexible(
+                                child: Text(
+                                  'Continue with Phone',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.inter(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white,
+                                  ),
                                 ),
                               ),
                             ],
@@ -347,12 +353,15 @@ class WelcomeLoginScreen extends ConsumerWidget {
                               size: 22,
                             ),
                             const SizedBox(width: 12),
-                            Text(
-                              'Continue with Email',
-                              style: GoogleFonts.inter(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.softPurple,
+                            Flexible(
+                              child: Text(
+                                'Continue with Email',
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.inter(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.softPurple,
+                                ),
                               ),
                             ),
                           ],

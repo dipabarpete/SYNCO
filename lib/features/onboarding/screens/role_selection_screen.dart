@@ -33,11 +33,20 @@ class RoleSelectionScreen extends ConsumerWidget {
           ),
         ),
         child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 24.0,
+                vertical: 20.0,
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: constraints.maxHeight - 40.0,
+                ),
+                child: IntrinsicHeight(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                 if (Navigator.canPop(context)) ...[
                   IconButton(
                     onPressed: () => Navigator.pop(context),
@@ -210,6 +219,9 @@ class RoleSelectionScreen extends ConsumerWidget {
           ),
         ),
       ),
+    ),
+  ),
+),
     );
   }
 }
