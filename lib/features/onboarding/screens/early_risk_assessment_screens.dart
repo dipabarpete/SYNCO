@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../app.dart';
+import '../../../core/navigation/app_navigator.dart';
 import '../../../core/theme/app_colors.dart';
 import '../providers/onboarding_provider.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -1261,8 +1262,23 @@ class EarlyRiskResultScreen extends ConsumerWidget {
     int tabIndex,
   ) async {
     final notifier = ref.read(onboardingProvider.notifier);
-    await notifier.completeOnboarding();
-    if (context.mounted) {
+    final ok = await notifier.completeOnboarding();
+    if (!context.mounted) return;
+    if (!ok) {
+      final msg = ref.read(onboardingProvider).errorMessage ??
+          'Failed to save onboarding details. Please try again.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          backgroundColor: AppColors.deepRose,
+        ),
+      );
+      return;
+    }
+    if (AppNavigator.navigatorKey.currentState != null &&
+        ref.read(authNotifierProvider).status == AuthStatus.authenticated) {
+      AppNavigator.popToRoot();
+    } else {
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(
@@ -1661,8 +1677,23 @@ class PregnancyAwareResultScreen extends ConsumerWidget {
 
   Future<void> _onGoToApp(BuildContext context, WidgetRef ref) async {
     final notifier = ref.read(onboardingProvider.notifier);
-    await notifier.completeOnboarding();
-    if (context.mounted) {
+    final ok = await notifier.completeOnboarding();
+    if (!context.mounted) return;
+    if (!ok) {
+      final msg = ref.read(onboardingProvider).errorMessage ??
+          'Failed to save onboarding details. Please try again.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          backgroundColor: AppColors.deepRose,
+        ),
+      );
+      return;
+    }
+    if (AppNavigator.navigatorKey.currentState != null &&
+        ref.read(authNotifierProvider).status == AuthStatus.authenticated) {
+      AppNavigator.popToRoot();
+    } else {
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(builder: (context) => const HerSyncMainLayout()),

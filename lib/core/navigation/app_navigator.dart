@@ -13,6 +13,14 @@ class AppNavigator {
   static final GlobalKey<NavigatorState> navigatorKey =
       GlobalKey<NavigatorState>();
 
+  /// Pops all pushed routes back to the root [HerSyncAuthGateway] so that a
+  /// single router decides the active screen.
+  static void popToRoot() {
+    final navigator = navigatorKey.currentState;
+    if (navigator == null) return;
+    navigator.popUntil((route) => route.isFirst);
+  }
+
   /// Opens the Consultation Room for [appointmentId], choosing the doctor
   /// portal room or the patient room based on [role]. Both sides enter the
   /// same session for that appointment.

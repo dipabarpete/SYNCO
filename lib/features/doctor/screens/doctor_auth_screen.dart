@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../core/navigation/app_navigator.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../models/user_profile.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../doctor_dashboard/screens/doctor_dashboard_screen.dart';
 import '../models/doctor_verification.dart';
@@ -97,12 +99,29 @@ class _DoctorAuthScreenState extends ConsumerState<DoctorAuthScreen> {
       if (!hasRecord) {
         debugPrint('[DOCTOR_PORTAL] Doctor record not found for UID: ${user.id}. Routing to verification steps.');
         ref.read(doctorVerificationProvider.notifier).reset();
+        final currentProfile = ref.read(authNotifierProvider).userProfile ??
+            UserProfile(
+              id: user.id,
+              username: user.displayName ?? 'Doctor',
+              avatarUrl: user.photoUrl ?? '',
+              email: user.email,
+            );
+        await ref.read(authNotifierProvider.notifier).updateLocalProfile(
+              currentProfile.copyWith(
+                role: UserRole.doctor,
+                onboardingCompleted: false,
+              ),
+            );
         if (!mounted) return;
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (_) => const ProfessionalStepScreen()),
-          (route) => false,
-        );
+        if (AppNavigator.navigatorKey.currentState != null) {
+          AppNavigator.popToRoot();
+        } else {
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (_) => const ProfessionalStepScreen()),
+            (route) => false,
+          );
+        }
         return;
       }
 
@@ -113,11 +132,27 @@ class _DoctorAuthScreenState extends ConsumerState<DoctorAuthScreen> {
       if (verification == null ||
           verification.status == DoctorVerificationStatus.verified) {
         debugPrint('[DOCTOR_PORTAL] Verified doctor. Navigating to doctor dashboard portal.');
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (_) => const DoctorDashboardScreen()),
-          (route) => false,
-        );
+        final currentProfile = ref.read(authNotifierProvider).userProfile;
+        if (currentProfile != null &&
+            (currentProfile.role != UserRole.doctor ||
+                !currentProfile.onboardingCompleted)) {
+          await ref.read(authNotifierProvider.notifier).updateLocalProfile(
+                currentProfile.copyWith(
+                  role: UserRole.doctor,
+                  onboardingCompleted: true,
+                ),
+              );
+        }
+        if (!mounted) return;
+        if (AppNavigator.navigatorKey.currentState != null) {
+          AppNavigator.popToRoot();
+        } else {
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (_) => const DoctorDashboardScreen()),
+            (route) => false,
+          );
+        }
         return;
       }
 

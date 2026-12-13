@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/backend.dart';
+import '../../../core/navigation/app_navigator.dart';
 import '../../../models/app_user.dart';
 import '../../../models/user_profile.dart';
 import '../services/auth_service.dart';
@@ -104,6 +106,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   final AuthService _authService;
 
   StreamSubscription<AppUser?>? _authSubscription;
+  String? _loadingProfileUserId;
 
   AuthNotifier(this._authService)
       : super(AuthState.initial()) {
@@ -202,6 +205,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
     );
 
     if (user != null) {
+      // Avoid resetting an already-loaded or currently-loading session for the same user.
+      if ((state.status == AuthStatus.authenticated &&
+              state.user?.id == user.id) ||
+          _loadingProfileUserId == user.id) {
+        return;
+      }
+
       debugPrint(
         '[AUTH] Valid session detected for user: '
         '${user.id}',
@@ -223,85 +233,70 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
 
   // ---------------------------------------------------------------------------
-  // SET AUTHENTICATED STATE
+  // SET AUTHENTICATED STATE (WAIT FOR PROFILE BEFORE ROUTING)
   // ---------------------------------------------------------------------------
 
   Future<void> _setAuthenticatedState(
     AppUser user,
   ) async {
+    if (_loadingProfileUserId == user.id) return;
+    _loadingProfileUserId = user.id;
+
     debugPrint(
-      '[AUTH] Setting authenticated state for: ${user.id}',
+      '[AUTH] Loading profile for user: ${user.id}',
     );
 
-    // ---------------------------------------------------------
-    // Create a temporary profile from Auth account metadata.
-    //
-    // This allows the UI to go to the dashboard immediately
-    // without waiting for the database profile request.
-    // ---------------------------------------------------------
-
-    final fallbackProfile = UserProfile(
-      id: user.id,
-      username: user.displayName ??
-          (
-            user.email != null &&
-            user.email!.contains('@')
-                ? user.email!.split('@').first
-                : 'SYNCO User'
-          ),
-      avatarUrl: user.photoUrl ?? '',
-      email: user.email,
-      phone: user.phone,
-    );
-
-    // ---------------------------------------------------------
-    // IMPORTANT:
-    //
-    // Mark the user authenticated immediately.
-    // ---------------------------------------------------------
-
+    // Keep the gateway in a loading state until the Firestore profile is
+    // loaded, so we never flash RoleSelection / Onboarding for existing users.
     if (mounted) {
-      state = AuthState.authenticated(
+      state = AuthState(
+        status: AuthStatus.authenticating,
         user: user,
-        userProfile: fallbackProfile,
       );
     }
-
-    debugPrint(
-      '[AUTH] Authenticated state set successfully.',
-    );
-
-    // ---------------------------------------------------------
-    // Fetch the complete profile from the database.
-    // This happens in the background.
-    // ---------------------------------------------------------
 
     try {
-      final dbProfile =
-          await _authService.createOrGetProfile(user);
+      final dbProfile = await _authService.createOrGetProfile(user);
 
-      if (mounted &&
-          state.status == AuthStatus.authenticated) {
-        state = AuthState.authenticated(
-          user: user,
-          userProfile: dbProfile,
-        );
+      if (!mounted) return;
+      final current = _authService.currentUser;
+      if (current != null && current.id != user.id) return;
 
-        debugPrint(
-          '[AUTH] Database profile loaded successfully.',
-        );
-      }
-    } catch (e) {
-      debugPrint(
-        '[AUTH] Background profile sync error: $e',
+      state = AuthState.authenticated(
+        user: user,
+        userProfile: dbProfile,
       );
 
-      // IMPORTANT:
-      //
-      // We DO NOT log the user out if profile loading fails.
-      //
-      // The authentication session is still valid.
+      debugPrint(
+        '[AUTH] Database profile loaded successfully (role=${dbProfile.role.name}, onboardingCompleted=${dbProfile.onboardingCompleted}).',
+      );
+    } catch (e) {
+      debugPrint(
+        '[AUTH] Profile load error: $e',
+      );
+
+      // Do NOT log the user out or fake onboardingCompleted=false on error.
+      if (mounted) {
+        state = AuthState(
+          status: AuthStatus.error,
+          user: user,
+          errorMessage: _authService.formatProfileError(e),
+        );
+      }
+    } finally {
+      if (_loadingProfileUserId == user.id) {
+        _loadingProfileUserId = null;
+      }
     }
+  }
+
+  Future<void> retryProfileLoad() async {
+    final user = state.user ?? _authService.currentUser;
+    if (user == null) {
+      state = AuthState.unauthenticated();
+      return;
+    }
+    await _setAuthenticatedState(user);
   }
 
 
@@ -472,6 +467,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     if (mounted) {
       state = AuthState.unauthenticated();
     }
+    AppNavigator.popToRoot();
 
     debugPrint(
       '[AUTH] Logout completed.',
@@ -486,15 +482,28 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<bool> updateLocalProfile(
     UserProfile newProfile,
   ) async {
-    state = state.copyWith(
-      userProfile: newProfile,
-      status: AuthStatus.authenticated,
-    );
+    if (Backend.firestore == null) {
+      // Allow local-only completion in unit/widget tests without Firebase.
+      state = state.copyWith(
+        userProfile: newProfile,
+        status: AuthStatus.authenticated,
+        errorMessage: null,
+      );
+      return true;
+    }
 
     try {
       await _authService.updateProfile(
         newProfile,
       );
+
+      if (mounted) {
+        state = state.copyWith(
+          userProfile: newProfile,
+          status: AuthStatus.authenticated,
+          errorMessage: null,
+        );
+      }
 
       debugPrint(
         '[AUTH] Profile updated in backend.',
@@ -506,7 +515,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
         '[AUTH] Error syncing profile to backend: $e',
       );
 
-      // Keep the local authenticated state.
+      if (mounted) {
+        state = state.copyWith(
+          errorMessage: _authService.formatProfileError(e),
+        );
+      }
+
       return false;
     }
   }
