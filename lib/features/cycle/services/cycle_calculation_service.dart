@@ -12,6 +12,18 @@ class CycleInsights {
   /// True when the user has at least one logged period to base estimates on.
   final bool hasHistory;
 
+  /// True when cycle length is known (from 3+ logged starts or user's usual cycle length).
+  final bool isCycleLengthKnown;
+
+  /// Whether the user's cycles are regular.
+  final bool isRegular;
+
+  /// True when [predictedNextPeriod] is before today.
+  final bool isOverdue;
+
+  /// Number of days overdue when [isOverdue] is true.
+  final int overdueDays;
+
   final int averageCycleLength;
   final int averagePeriodDuration;
 
@@ -22,6 +34,10 @@ class CycleInsights {
   /// Predicted next period start (may be in the past when overdue).
   final DateTime? predictedNextPeriod;
   final int? daysUntilNextPeriod;
+
+  /// Estimated range for irregular cycles.
+  final DateTime? estimatedRangeStart;
+  final DateTime? estimatedRangeEnd;
 
   /// Estimated ovulation for the current cycle.
   final DateTime? estimatedOvulation;
@@ -46,6 +62,10 @@ class CycleInsights {
 
   const CycleInsights({
     required this.hasHistory,
+    this.isCycleLengthKnown = true,
+    this.isRegular = true,
+    this.isOverdue = false,
+    this.overdueDays = 0,
     required this.averageCycleLength,
     required this.averagePeriodDuration,
     required this.lastPeriodStartDate,
@@ -53,6 +73,8 @@ class CycleInsights {
     required this.currentPhase,
     required this.predictedNextPeriod,
     required this.daysUntilNextPeriod,
+    this.estimatedRangeStart,
+    this.estimatedRangeEnd,
     required this.estimatedOvulation,
     required this.fertileWindowStart,
     required this.fertileWindowEnd,
@@ -83,41 +105,86 @@ class CycleCalculationService {
   CycleInsights computeInsights(
     List<PeriodRecord> records, {
     DateTime? today,
+    int? usualCycleLength,
+    bool? isRegular,
   }) {
     final now = _dateOnly(today ?? DateTime.now());
     final sorted = _normalize(records);
+    final regular = isRegular ?? true;
 
     if (sorted.isEmpty) {
-      return _emptyInsights(now);
+      return _emptyInsights(
+        now,
+        usualCycleLength: usualCycleLength,
+        isRegular: regular,
+      );
     }
 
-    final averageCycle = _averageCycleLength(sorted);
-    final averagePeriod = _averagePeriodDuration(sorted);
+    // With 3+ logged period starts, use the average cycle length from them.
+    // Otherwise use the user-provided usualCycleLength if known; never assume 28.
+    final int? effectiveCycle = sorted.length >= 3
+        ? _averageCycleLength(sorted)
+        : (usualCycleLength != null && usualCycleLength > 0
+            ? usualCycleLength
+            : null);
 
+    final averagePeriod = _averagePeriodDuration(sorted);
     final lastStart = _dateOnly(sorted.last.startDate);
     final elapsedDays = now.difference(lastStart).inDays;
+    final dayOfCycle = elapsedDays >= 0 ? elapsedDays + 1 : 1;
 
-    // Number of full cycles that have elapsed since the last logged start.
-    final elapsedCycles =
-        elapsedDays >= 0 ? elapsedDays ~/ averageCycle : 0;
-    final cycleStart =
-        lastStart.add(Duration(days: elapsedCycles * averageCycle));
-    final dayOfCycle = now.difference(cycleStart).inDays + 1;
+    final periodDays = <DateTime>{};
+    for (final record in sorted) {
+      periodDays.addAll(record.periodDates);
+    }
 
-    final predictedNext = cycleStart.add(Duration(days: averageCycle));
-    final daysUntilNext = now.difference(predictedNext).inDays;
+    if (effectiveCycle == null) {
+      return CycleInsights(
+        hasHistory: true,
+        isCycleLengthKnown: false,
+        isRegular: regular,
+        isOverdue: false,
+        overdueDays: 0,
+        averageCycleLength: 0,
+        averagePeriodDuration: averagePeriod,
+        lastPeriodStartDate: lastStart,
+        currentDayOfCycle: dayOfCycle,
+        currentPhase: dayOfCycle <= averagePeriod
+            ? CyclePhase.menstrual
+            : CyclePhase.follicular,
+        predictedNextPeriod: null,
+        daysUntilNextPeriod: null,
+        estimatedRangeStart: null,
+        estimatedRangeEnd: null,
+        estimatedOvulation: null,
+        fertileWindowStart: null,
+        fertileWindowEnd: null,
+        periodDays: periodDays,
+        fertileDays: const {},
+        ovulationDay: null,
+        predictedPeriodStarts: const [],
+        cycleNumber: sorted.length,
+        dailySymptomLogs: _flattenDailyLogs(sorted),
+      );
+    }
+
+    final predictedNext = lastStart.add(Duration(days: effectiveCycle));
+    final daysUntilNext = predictedNext.difference(now).inDays;
+    final isOverdue = predictedNext.isBefore(now);
+    final overdueDays = isOverdue ? now.difference(predictedNext).inDays : 0;
+
+    final DateTime? rangeStart =
+        !regular ? predictedNext.subtract(const Duration(days: 3)) : null;
+    final DateTime? rangeEnd =
+        !regular ? predictedNext.add(const Duration(days: 5)) : null;
 
     final ovulation =
-        cycleStart.add(Duration(days: averageCycle - lutealPhaseDays));
+        lastStart.add(Duration(days: effectiveCycle - lutealPhaseDays));
     final fertileStart =
         ovulation.subtract(Duration(days: fertileWindowLeadDays));
     final fertileEnd = ovulation;
 
-    final periodDays = <DateTime>{};
     final fertileDays = <DateTime>{};
-    for (final record in sorted) {
-      periodDays.addAll(record.periodDates);
-    }
     var fertileDay = fertileStart;
     while (!fertileDay.isAfter(fertileEnd)) {
       fertileDays.add(_dateOnly(fertileDay));
@@ -127,25 +194,31 @@ class CycleCalculationService {
 
     final predictedStarts = <DateTime>[];
     for (var i = 1; i <= 3; i++) {
-      predictedStarts.add(cycleStart.add(Duration(days: averageCycle * i)));
+      predictedStarts.add(lastStart.add(Duration(days: effectiveCycle * i)));
     }
 
     final phase = _phaseForDay(
       dayOfCycle: dayOfCycle,
       averagePeriod: averagePeriod,
-      ovulationDay: averageCycle - lutealPhaseDays,
-      averageCycle: averageCycle,
+      ovulationDay: effectiveCycle - lutealPhaseDays,
+      averageCycle: effectiveCycle,
     );
 
     return CycleInsights(
       hasHistory: true,
-      averageCycleLength: averageCycle,
+      isCycleLengthKnown: true,
+      isRegular: regular,
+      isOverdue: isOverdue,
+      overdueDays: overdueDays,
+      averageCycleLength: effectiveCycle,
       averagePeriodDuration: averagePeriod,
       lastPeriodStartDate: lastStart,
       currentDayOfCycle: dayOfCycle,
       currentPhase: phase,
       predictedNextPeriod: predictedNext,
       daysUntilNextPeriod: daysUntilNext,
+      estimatedRangeStart: rangeStart,
+      estimatedRangeEnd: rangeEnd,
       estimatedOvulation: _dateOnly(ovulation),
       fertileWindowStart: _dateOnly(fertileStart),
       fertileWindowEnd: _dateOnly(fertileEnd),
@@ -153,32 +226,35 @@ class CycleCalculationService {
       fertileDays: fertileDays,
       ovulationDay: ovulationDay,
       predictedPeriodStarts: predictedStarts,
-      cycleNumber: sorted.length + elapsedCycles,
+      cycleNumber: sorted.length,
       dailySymptomLogs: _flattenDailyLogs(sorted),
     );
   }
 
-  /// Safe fallback used when the user has not logged any period yet.
-  CycleInsights _emptyInsights(DateTime now) {
-    final lastStart = now.subtract(const Duration(days: 11));
-    final ovulation =
-        lastStart.add(Duration(days: defaultCycleLength - lutealPhaseDays));
-    final fertileStart =
-        ovulation.subtract(Duration(days: fertileWindowLeadDays));
-    final predictedNext = lastStart.add(const Duration(days: defaultCycleLength));
-
+  /// Empty state used when the user has not logged any period yet.
+  CycleInsights _emptyInsights(
+    DateTime now, {
+    int? usualCycleLength,
+    bool isRegular = true,
+  }) {
     return CycleInsights(
       hasHistory: false,
-      averageCycleLength: defaultCycleLength,
-      averagePeriodDuration: defaultPeriodDuration,
-      lastPeriodStartDate: lastStart,
-      currentDayOfCycle: 12,
+      isCycleLengthKnown: usualCycleLength != null && usualCycleLength > 0,
+      isRegular: isRegular,
+      isOverdue: false,
+      overdueDays: 0,
+      averageCycleLength: usualCycleLength ?? 0,
+      averagePeriodDuration: 0,
+      lastPeriodStartDate: null,
+      currentDayOfCycle: 0,
       currentPhase: CyclePhase.follicular,
-      predictedNextPeriod: predictedNext,
-      daysUntilNextPeriod: now.difference(predictedNext).inDays,
-      estimatedOvulation: ovulation,
-      fertileWindowStart: fertileStart,
-      fertileWindowEnd: ovulation,
+      predictedNextPeriod: null,
+      daysUntilNextPeriod: null,
+      estimatedRangeStart: null,
+      estimatedRangeEnd: null,
+      estimatedOvulation: null,
+      fertileWindowStart: null,
+      fertileWindowEnd: null,
       periodDays: const {},
       fertileDays: const {},
       ovulationDay: null,

@@ -29,29 +29,21 @@ Route<void> _nextRoute(Widget page) => PageRouteBuilder<void>(
 Widget _continueButton({required bool enabled, required VoidCallback onPressed}) {
   return SizedBox(
     width: double.infinity,
-    height: 56,
+    height: 54,
     child: Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
         gradient: enabled ? AppColors.primaryGradient : null,
-        color: enabled ? null : AppColors.lightGrey,
-        boxShadow: enabled
-            ? [
-                BoxShadow(
-                  color: AppColors.blushPink.withValues(alpha: 0.35),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ]
-            : null,
+        color: enabled ? null : AppColors.softLavender,
       ),
       child: ElevatedButton(
         onPressed: enabled ? onPressed : null,
         style: ElevatedButton.styleFrom(
           backgroundColor: Colors.transparent,
-          disabledBackgroundColor: AppColors.lightGrey,
           shadowColor: Colors.transparent,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
         ),
         child: Text(
           'Continue',
@@ -88,6 +80,11 @@ class DiagnosedByScreen extends ConsumerWidget {
       selectedValue: state.diagnosedBy,
       onSelected: ref.read(onboardingProvider.notifier).setDiagnosedBy,
       onContinue: () => Navigator.push(context, _nextRoute(const DiagnosisTimeframeScreen())),
+      onSkip: () {
+        ref.read(onboardingProvider.notifier).clearDiagnosedBy();
+        Navigator.push(context, _nextRoute(const DiagnosisTimeframeScreen()));
+      },
+      onSkipAll: () => handleSkipAllOnboarding(context, ref),
     );
   }
 }
@@ -113,6 +110,11 @@ class DiagnosisTimeframeScreen extends ConsumerWidget {
       selectedValue: state.diagnosisTimeframe,
       onSelected: ref.read(onboardingProvider.notifier).setDiagnosisTimeframe,
       onContinue: () => Navigator.push(context, _nextRoute(const MedicationsScreen())),
+      onSkip: () {
+        ref.read(onboardingProvider.notifier).clearDiagnosisTimeframe();
+        Navigator.push(context, _nextRoute(const MedicationsScreen()));
+      },
+      onSkipAll: () => handleSkipAllOnboarding(context, ref),
     );
   }
 }
@@ -125,6 +127,8 @@ class _SingleChoiceScreen extends StatelessWidget {
   final String? selectedValue;
   final ValueChanged<String> onSelected;
   final VoidCallback onContinue;
+  final VoidCallback? onSkip;
+  final VoidCallback? onSkipAll;
 
   const _SingleChoiceScreen({
     required this.currentStep,
@@ -134,6 +138,8 @@ class _SingleChoiceScreen extends StatelessWidget {
     required this.selectedValue,
     required this.onSelected,
     required this.onContinue,
+    this.onSkip,
+    this.onSkipAll,
   });
 
   @override
@@ -143,22 +149,24 @@ class _SingleChoiceScreen extends StatelessWidget {
       currentStep: currentStep,
       totalSteps: totalSteps,
       onBackTap: () => Navigator.pop(context),
+      onSkipTap: onSkip,
+      onSkipAllTap: onSkipAll,
       bottomButton: _continueButton(enabled: isSelected, onPressed: onContinue),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
           Text(
             question,
-            style: GoogleFonts.outfit(
-              fontSize: 26,
-              fontWeight: FontWeight.bold,
+            style: GoogleFonts.inter(
+              fontSize: 23,
+              fontWeight: FontWeight.w800,
               color: AppColors.textDark,
-              height: 1.3,
-              letterSpacing: -0.5,
+              height: 1.25,
+              letterSpacing: -0.4,
             ),
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 22),
           for (final option in options)
             DiagnosisOptionCard(
               label: option,
@@ -206,6 +214,12 @@ class _MedicationsScreenState extends ConsumerState<MedicationsScreen> {
       currentStep: 6,
       totalSteps: 12,
       onBackTap: () => Navigator.pop(context),
+      onSkipTap: () {
+        _medicationController.clear();
+        notifier.clearMedicationStatus();
+        Navigator.push(context, _nextRoute(const CurrentConcernsScreen()));
+      },
+      onSkipAllTap: () => handleSkipAllOnboarding(context, ref),
       bottomButton: _continueButton(
         enabled: hasSelectedStatus,
         onPressed: () {
@@ -216,18 +230,18 @@ class _MedicationsScreenState extends ConsumerState<MedicationsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
           Text(
             'Are you currently taking any medicines or supplements prescribed by your doctor?',
-            style: GoogleFonts.outfit(
-              fontSize: 26,
-              fontWeight: FontWeight.bold,
+            style: GoogleFonts.inter(
+              fontSize: 23,
+              fontWeight: FontWeight.w800,
               color: AppColors.textDark,
-              height: 1.3,
-              letterSpacing: -0.5,
+              height: 1.25,
+              letterSpacing: -0.4,
             ),
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 22),
           for (final option in const [('Yes', 'yes'), ('No', 'no'), ("I'm not sure", 'not_sure')])
             DiagnosisOptionCard(
               label: option.$1,
@@ -330,6 +344,12 @@ class _CurrentConcernsScreenState extends ConsumerState<CurrentConcernsScreen> {
       currentStep: 7,
       totalSteps: 12,
       onBackTap: () => Navigator.pop(context),
+      onSkipTap: () {
+        _otherConcernController.clear();
+        notifier.clearCurrentConcerns();
+        Navigator.push(context, _nextRoute(const PeriodRegularityScreen()));
+      },
+      onSkipAllTap: () => handleSkipAllOnboarding(context, ref),
       bottomButton: _continueButton(
         enabled: hasConcerns && !state.isSubmitting,
         onPressed: () {
@@ -340,18 +360,18 @@ class _CurrentConcernsScreenState extends ConsumerState<CurrentConcernsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
           Text(
             'What are your current main concerns?',
-            style: GoogleFonts.outfit(
-              fontSize: 26,
-              fontWeight: FontWeight.bold,
+            style: GoogleFonts.inter(
+              fontSize: 23,
+              fontWeight: FontWeight.w800,
               color: AppColors.textDark,
-              height: 1.3,
-              letterSpacing: -0.5,
+              height: 1.25,
+              letterSpacing: -0.4,
             ),
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 22),
           for (final option in _options)
             DiagnosisOptionCard(
               label: option,
@@ -430,6 +450,11 @@ class PeriodRegularityScreen extends ConsumerWidget {
       selectedValue: state.periodRegularity,
       onSelected: ref.read(onboardingProvider.notifier).setPeriodRegularity,
       onContinue: () => Navigator.push(context, _nextRoute(const PeriodLengthScreen())),
+      onSkip: () {
+        ref.read(onboardingProvider.notifier).clearPeriodRegularity();
+        Navigator.push(context, _nextRoute(const PeriodLengthScreen()));
+      },
+      onSkipAll: () => handleSkipAllOnboarding(context, ref),
     );
   }
 }
@@ -479,6 +504,12 @@ class _PeriodLengthScreenState extends ConsumerState<PeriodLengthScreen> {
       currentStep: 9,
       totalSteps: 12,
       onBackTap: () => Navigator.pop(context),
+      onSkipTap: () {
+        _cycleLengthController.clear();
+        notifier.setAverageCycleLengthDays('');
+        Navigator.push(context, _nextRoute(const RecentSymptomChangesScreen()));
+      },
+      onSkipAllTap: () => handleSkipAllOnboarding(context, ref),
       bottomButton: _continueButton(
         enabled: canContinue,
         onPressed: () {
@@ -489,15 +520,15 @@ class _PeriodLengthScreenState extends ConsumerState<PeriodLengthScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
           Text(
             'Approximately how many days are there between your periods?',
-            style: GoogleFonts.outfit(
-              fontSize: 26,
-              fontWeight: FontWeight.bold,
+            style: GoogleFonts.inter(
+              fontSize: 23,
+              fontWeight: FontWeight.w800,
               color: AppColors.textDark,
-              height: 1.3,
-              letterSpacing: -0.5,
+              height: 1.25,
+              letterSpacing: -0.4,
             ),
           ),
           const SizedBox(height: 14),
@@ -626,6 +657,11 @@ class RecentSymptomChangesScreen extends ConsumerWidget {
       selectedValue: state.recentSymptomChange,
       onSelected: ref.read(onboardingProvider.notifier).setRecentSymptomChange,
       onContinue: () => Navigator.push(context, _nextRoute(const LabReportsScreen())),
+      onSkip: () {
+        ref.read(onboardingProvider.notifier).clearRecentSymptomChange();
+        Navigator.push(context, _nextRoute(const LabReportsScreen()));
+      },
+      onSkipAll: () => handleSkipAllOnboarding(context, ref),
     );
   }
 }
@@ -669,6 +705,11 @@ class LabReportsScreen extends ConsumerWidget {
       currentStep: 11,
       totalSteps: 12,
       onBackTap: () => Navigator.pop(context),
+      onSkipTap: () {
+        notifier.clearLabReportAvailability();
+        Navigator.push(context, _nextRoute(const MainGoalScreen()));
+      },
+      onSkipAllTap: () => handleSkipAllOnboarding(context, ref),
       bottomButton: _continueButton(
         enabled: hasSelectedOption,
         onPressed: () => Navigator.push(context, _nextRoute(const MainGoalScreen())),
@@ -676,18 +717,18 @@ class LabReportsScreen extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
           Text(
             'Do you have recent laboratory reports?',
-            style: GoogleFonts.outfit(
-              fontSize: 26,
-              fontWeight: FontWeight.bold,
+            style: GoogleFonts.inter(
+              fontSize: 23,
+              fontWeight: FontWeight.w800,
               color: AppColors.textDark,
-              height: 1.3,
-              letterSpacing: -0.5,
+              height: 1.25,
+              letterSpacing: -0.4,
             ),
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 22),
           for (final option in const [('Yes', 'yes'), ('No', 'no')])
             DiagnosisOptionCard(
               label: option.$1,
@@ -860,6 +901,11 @@ class MainGoalScreen extends ConsumerWidget {
       currentStep: 12,
       totalSteps: 12,
       onBackTap: () => Navigator.pop(context),
+      onSkipTap: () {
+        notifier.clearPrimaryGoal();
+        Navigator.push(context, _nextRoute(const PersonalizedNextStepsScreen()));
+      },
+      onSkipAllTap: () => handleSkipAllOnboarding(context, ref),
       bottomButton: _continueButton(
         enabled: isSelected && !state.isSubmitting,
         onPressed: () => _onContinue(context, notifier, state.primaryGoal),
@@ -867,18 +913,18 @@ class MainGoalScreen extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
           Text(
             'What is your main goal?',
-            style: GoogleFonts.outfit(
-              fontSize: 26,
-              fontWeight: FontWeight.bold,
+            style: GoogleFonts.inter(
+              fontSize: 23,
+              fontWeight: FontWeight.w800,
               color: AppColors.textDark,
-              height: 1.3,
-              letterSpacing: -0.5,
+              height: 1.25,
+              letterSpacing: -0.4,
             ),
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 22),
           for (final option in _options)
             DiagnosisOptionCard(
               label: option,
@@ -1184,13 +1230,6 @@ class PersonalizedNextStepsScreen extends ConsumerWidget {
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(20),
                       gradient: AppColors.primaryGradient,
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.blushPink.withValues(alpha: 0.35),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
                     ),
                     child: ElevatedButton(
                       onPressed: onboardingState.isSubmitting
@@ -1199,22 +1238,24 @@ class PersonalizedNextStepsScreen extends ConsumerWidget {
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.transparent,
                         shadowColor: Colors.transparent,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                        ),
                       ),
                       child: onboardingState.isSubmitting
                           ? const SizedBox(
-                              width: 24,
-                              height: 24,
+                              width: 22,
+                              height: 22,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2.5,
-                                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                color: Colors.white,
                               ),
                             )
                           : Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Text(
-                                  'Go to My Synco',
+                                  'Go to My SYNCO',
                                   style: GoogleFonts.inter(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w600,
@@ -1222,7 +1263,11 @@ class PersonalizedNextStepsScreen extends ConsumerWidget {
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 20),
+                                const Icon(
+                                  Icons.arrow_forward_rounded,
+                                  color: Colors.white,
+                                  size: 20,
+                                ),
                               ],
                             ),
                     ),

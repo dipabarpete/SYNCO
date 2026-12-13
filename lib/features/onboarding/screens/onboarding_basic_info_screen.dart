@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 import '../../../core/theme/app_colors.dart';
 import '../providers/onboarding_provider.dart';
 import '../widgets/onboarding_screen_layout.dart';
@@ -48,6 +49,34 @@ class _OnboardingBasicInfoScreenState
     super.dispose();
   }
 
+  void _goNext() {
+    Navigator.push(
+      context,
+      PageRouteBuilder(
+        pageBuilder: (context, animation, secondaryAnimation) =>
+            const OnboardingPcosScreen(),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0.1, 0.0),
+                end: Offset.zero,
+              ).animate(
+                CurvedAnimation(
+                  parent: animation,
+                  curve: Curves.easeOutCubic,
+                ),
+              ),
+              child: child,
+            ),
+          );
+        },
+        transitionDuration: const Duration(milliseconds: 300),
+      ),
+    );
+  }
+
   void _onContinuePressed() {
     if (_selectedAgeRange != null) {
       final notifier = ref.read(onboardingProvider.notifier);
@@ -60,32 +89,18 @@ class _OnboardingBasicInfoScreenState
         notifier.setWeightKg(_weightController.text.trim());
       }
 
-      Navigator.push(
-        context,
-        PageRouteBuilder(
-          pageBuilder: (context, animation, secondaryAnimation) =>
-              const OnboardingPcosScreen(),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            return FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0.1, 0.0),
-                  end: Offset.zero,
-                ).animate(
-                  CurvedAnimation(
-                    parent: animation,
-                    curve: Curves.easeOutCubic,
-                  ),
-                ),
-                child: child,
-              ),
-            );
-          },
-          transitionDuration: const Duration(milliseconds: 300),
-        ),
-      );
+      _goNext();
     }
+  }
+
+  void _onSkipPressed() {
+    ref.read(onboardingProvider.notifier).clearBasicInfo();
+    setState(() {
+      _selectedAgeRange = null;
+      _heightController.clear();
+      _weightController.clear();
+    });
+    _goNext();
   }
 
   @override
@@ -96,234 +111,209 @@ class _OnboardingBasicInfoScreenState
       currentStep: 2,
       totalSteps: 12,
       onBackTap: () => Navigator.pop(context),
+      onSkipTap: _onSkipPressed,
+      onSkipAllTap: () => handleSkipAllOnboarding(context, ref),
       bottomButton: SizedBox(
         width: double.infinity,
-        height: 56,
+        height: 54,
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
-            color: isEnabled ? AppColors.softPurple : AppColors.lightGrey,
-            boxShadow: isEnabled
-                ? [
-                    BoxShadow(
-                      color: AppColors.softPurple.withValues(alpha: 0.3),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ]
-                : null,
+            gradient: isEnabled ? AppColors.primaryGradient : null,
+            color: isEnabled ? null : AppColors.softLavender,
           ),
           child: ElevatedButton(
             onPressed: isEnabled ? _onContinuePressed : null,
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.transparent,
-              disabledBackgroundColor: AppColors.lightGrey,
               shadowColor: Colors.transparent,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
               ),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  'Continue',
-                  style: GoogleFonts.inter(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: isEnabled ? Colors.white : AppColors.textLight,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Icon(
-                  Icons.arrow_forward_rounded,
-                  color: isEnabled ? Colors.white : AppColors.textLight,
-                  size: 20,
-                ),
-              ],
+            child: Text(
+              'Continue',
+              style: GoogleFonts.inter(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: isEnabled ? Colors.white : AppColors.textLight,
+              ),
             ),
           ),
         ),
       ),
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 16),
-            Text(
-              'Basic Information',
-              style: GoogleFonts.outfit(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppColors.softPurple,
-                letterSpacing: 1.2,
-              ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: 8),
+          Text(
+            'Basic Information',
+            style: GoogleFonts.inter(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppColors.softPurple,
+              letterSpacing: 0.5,
             ),
-            const SizedBox(height: 6),
-            Text(
-              'Tell us a little about yourself',
-              style: GoogleFonts.outfit(
-                fontSize: 26,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textDark,
-                letterSpacing: -0.5,
-              ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Tell us a little about yourself',
+            style: GoogleFonts.outfit(
+              fontSize: 26,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textDark,
+              letterSpacing: -0.5,
             ),
-            const SizedBox(height: 8),
-            Text(
-              'This helps us personalize health insights and cycle tracking for your age group.',
-              style: GoogleFonts.inter(
-                fontSize: 14,
-                color: AppColors.textMedium,
-                height: 1.4,
-              ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'This helps us personalize health insights and cycle tracking for your age group.',
+            style: GoogleFonts.inter(
+              fontSize: 14,
+              color: AppColors.textMedium,
+              height: 1.4,
             ),
-            const SizedBox(height: 24),
+          ),
+          const SizedBox(height: 22),
 
-            // Age Question
-            Text(
-              'What is your age?',
-              style: GoogleFonts.outfit(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textDark,
-              ),
+          Text(
+            'What is your age?',
+            style: GoogleFonts.inter(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textDark,
             ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: _ageOptions.map((age) {
-                final isSelected = _selectedAgeRange == age;
-                return ChoiceChip(
-                  label: Text(
-                    age,
-                    style: GoogleFonts.inter(
-                      fontSize: 14,
-                      fontWeight:
-                          isSelected ? FontWeight.bold : FontWeight.w500,
-                      color: isSelected ? Colors.white : AppColors.textDark,
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: _ageOptions.map((age) {
+              final isSelected = _selectedAgeRange == age;
+              return ChoiceChip(
+                label: Text(
+                  age,
+                  style: GoogleFonts.inter(
+                    fontSize: 14,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                    color: isSelected ? Colors.white : AppColors.textDark,
+                  ),
+                ),
+                selected: isSelected,
+                selectedColor: AppColors.softPurple,
+                backgroundColor: AppColors.pureWhite,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(
+                    color: isSelected
+                        ? AppColors.softPurple
+                        : AppColors.borderGrey,
+                  ),
+                ),
+                showCheckmark: false,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 11,
+                ),
+                onSelected: (selected) {
+                  setState(() {
+                    _selectedAgeRange = selected ? age : null;
+                  });
+                },
+              );
+            }).toList(),
+          ),
+
+          const SizedBox(height: 24),
+
+          Text(
+            'Height & Weight (Optional)',
+            style: GoogleFonts.inter(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textDark,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Used solely for wellness tracking and BMI pattern context.',
+            style: GoogleFonts.inter(
+              fontSize: 13,
+              color: AppColors.textMedium,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _heightController,
+                  keyboardType: TextInputType.number,
+                  style: GoogleFonts.inter(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textDark,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'cm',
+                    labelText: 'Height (cm)',
+                    filled: true,
+                    fillColor: AppColors.pureWhite,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(color: AppColors.borderGrey),
                     ),
-                  ),
-                  selected: isSelected,
-                  selectedColor: AppColors.softPurple,
-                  backgroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    side: BorderSide(
-                      color: isSelected
-                          ? AppColors.softPurple
-                          : AppColors.borderGrey,
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(color: AppColors.borderGrey),
                     ),
-                  ),
-                  showCheckmark: false,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  onSelected: (selected) {
-                    setState(() {
-                      _selectedAgeRange = selected ? age : null;
-                    });
-                  },
-                );
-              }).toList(),
-            ),
-
-            const SizedBox(height: 28),
-
-            // Optional Height & Weight
-            Text(
-              'Height & Weight (Optional)',
-              style: GoogleFonts.outfit(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textDark,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Used solely for wellness tracking and BMI pattern context.',
-              style: GoogleFonts.inter(
-                fontSize: 13,
-                color: AppColors.textMedium,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _heightController,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: 'Height (cm)',
-                      labelStyle: GoogleFonts.inter(
-                        color: AppColors.textMedium,
-                      ),
-                      filled: true,
-                      fillColor: Colors.white,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: const BorderSide(
-                          color: AppColors.borderGrey,
-                        ),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: const BorderSide(
-                          color: AppColors.borderGrey,
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: const BorderSide(
-                          color: AppColors.softPurple,
-                          width: 2,
-                        ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(
+                        color: AppColors.softPurple,
+                        width: 1.8,
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: TextField(
-                    controller: _weightController,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: 'Weight (kg)',
-                      labelStyle: GoogleFonts.inter(
-                        color: AppColors.textMedium,
-                      ),
-                      filled: true,
-                      fillColor: Colors.white,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: const BorderSide(
-                          color: AppColors.borderGrey,
-                        ),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: const BorderSide(
-                          color: AppColors.borderGrey,
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: const BorderSide(
-                          color: AppColors.softPurple,
-                          width: 2,
-                        ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  controller: _weightController,
+                  keyboardType: TextInputType.number,
+                  style: GoogleFonts.inter(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textDark,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'kg',
+                    labelText: 'Weight (kg)',
+                    filled: true,
+                    fillColor: AppColors.pureWhite,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(color: AppColors.borderGrey),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(color: AppColors.borderGrey),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(
+                        color: AppColors.softPurple,
+                        width: 1.8,
                       ),
                     ),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 30),
-          ],
-        ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+        ],
       ),
     );
   }

@@ -4,7 +4,6 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/backend.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../doctor/models/appointment.dart';
-import '../../doctor/models/doctor.dart';
 import '../providers/doctor_provider.dart';
 import '../widgets/doctor_section_widgets.dart';
 
@@ -56,10 +55,6 @@ class DoctorRequestsScreen extends ConsumerStatefulWidget {
 }
 
 class _DoctorRequestsScreenState extends ConsumerState<DoctorRequestsScreen> {
-  /// Demo request ids the doctor has already resolved locally. Removing them
-  /// from the list is purely visual - Firestore is never touched for them.
-  final Set<String> _resolvedDemoIds = {};
-
   /// Booking ids currently being updated, so buttons show a spinner.
   final Set<String> _updatingIds = {};
 
@@ -67,15 +62,7 @@ class _DoctorRequestsScreenState extends ConsumerState<DoctorRequestsScreen> {
   Widget build(BuildContext context) {
     final appointmentsAsync = ref.watch(doctorAppointmentsProvider);
     final pending = ref.watch(pendingRequestsProvider);
-    final doctor =
-        ref.watch(currentDoctorProvider).value ?? _fallbackDemoDoctor();
-
-    final shown = [
-      ..._dummyPendingRequests(doctor).where(
-        (a) => !_resolvedDemoIds.contains(a.id),
-      ),
-      ...pending,
-    ]..sort((a, b) => a.date.compareTo(b.date));
+    final shown = [...pending]..sort((a, b) => a.date.compareTo(b.date));
 
     return SafeArea(
       bottom: false,
@@ -122,20 +109,6 @@ class _DoctorRequestsScreenState extends ConsumerState<DoctorRequestsScreen> {
     required bool accepted,
   }) async {
     final status = accepted ? 'confirmed' : 'declined';
-
-    // Demo requests are UI-only: resolve them locally without any backend
-    // write so Firestore data is never touched by demo data.
-    if (appointment.id.startsWith('demo_')) {
-      setState(() => _resolvedDemoIds.add(appointment.id));
-      _showSnack(
-        context,
-        accepted
-            ? 'Request accepted (demo)'
-            : 'Request declined (demo)',
-        error: false,
-      );
-      return;
-    }
 
     setState(() => _updatingIds.add(appointment.id));
     try {
@@ -396,118 +369,4 @@ class _RequestCard extends ConsumerWidget {
     final d = a.date;
     return '${d.day} ${months[d.month - 1]} ${d.year} · ${a.slot}';
   }
-}
-
-/// Stand-in doctor used when the logged-in doctor's profile is not available
-/// yet, so dummy requests can still render. Never persisted anywhere.
-Doctor _fallbackDemoDoctor() {
-  return Doctor(
-    id: 'demo_doctor',
-    name: 'Consultant',
-    specialization: '',
-    experience: '',
-    rating: 0,
-    consultationFee: 0,
-    availability: '',
-    mode: ConsultationMode.online,
-    about: '',
-    availableDays: const [],
-    timeSlots: const [],
-  );
-}
-
-/// Temporary dummy appointment requests (UI/testing only).
-///
-/// Realistic Indian patient names, ages, dates, times, issues and Online /
-/// Offline modes. They are pure UI-only demo data: Accept / Decline only
-/// removes them from the local list and they never touch Firestore or the real
-/// booking system. Real backend requests are always listed after them.
-List<Appointment> _dummyPendingRequests(Doctor doctor) {
-  final createdAt = DateTime.now().subtract(const Duration(hours: 2));
-  return [
-    Appointment(
-      id: 'demo_req_1',
-      doctor: doctor,
-      mode: ConsultationMode.online,
-      date: DateTime.now().add(const Duration(days: 1)),
-      slot: '10:30 AM',
-      fee: doctor.consultationFee,
-      patientName: 'Priya Sharma',
-      userId: '',
-      createdAt: createdAt,
-      status: AppointmentStatus.requested,
-      age: 29,
-      issue: 'Irregular periods',
-    ),
-    Appointment(
-      id: 'demo_req_2',
-      doctor: doctor,
-      mode: ConsultationMode.offline,
-      date: DateTime.now().add(const Duration(days: 1)),
-      slot: '11:45 AM',
-      fee: doctor.consultationFee,
-      patientName: 'Anjali Mehta',
-      userId: '',
-      createdAt: createdAt,
-      status: AppointmentStatus.requested,
-      age: 34,
-      issue: 'Heavy bleeding during periods',
-    ),
-    Appointment(
-      id: 'demo_req_3',
-      doctor: doctor,
-      mode: ConsultationMode.online,
-      date: DateTime.now().add(const Duration(days: 2)),
-      slot: '09:30 AM',
-      fee: doctor.consultationFee,
-      patientName: 'Isha Patel',
-      userId: '',
-      createdAt: createdAt,
-      status: AppointmentStatus.requested,
-      age: 25,
-      issue: 'Severe period cramps',
-    ),
-    Appointment(
-      id: 'demo_req_4',
-      doctor: doctor,
-      mode: ConsultationMode.offline,
-      date: DateTime.now().add(const Duration(days: 2)),
-      slot: '02:00 PM',
-      fee: doctor.consultationFee,
-      patientName: 'Neha Gupta',
-      userId: '',
-      createdAt: createdAt,
-      status: AppointmentStatus.requested,
-      age: 32,
-      issue: 'PCOS follow-up consultation',
-    ),
-    Appointment(
-      id: 'demo_req_5',
-      doctor: doctor,
-      mode: ConsultationMode.online,
-      date: DateTime.now().add(const Duration(days: 3)),
-      slot: '04:30 PM',
-      fee: doctor.consultationFee,
-      patientName: 'Ritu Deshmukh',
-      userId: '',
-      createdAt: createdAt,
-      status: AppointmentStatus.requested,
-      age: 28,
-      issue: 'Delayed periods (40 days)',
-    ),
-    Appointment(
-      id: 'demo_req_6',
-      doctor: doctor,
-      mode: ConsultationMode.online,
-      date: DateTime.now().add(const Duration(days: 3)),
-      slot: '12:15 PM',
-      fee: doctor.consultationFee,
-      patientName: 'Kavya Krishnan',
-      userId: '',
-      createdAt: createdAt,
-      status: AppointmentStatus.requested,
-      age: 31,
-      issue: 'Painful periods',
-    ),
-  ];
 }

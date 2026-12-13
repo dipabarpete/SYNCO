@@ -33,30 +33,21 @@ Route<void> _nextRoute(Widget page) => PageRouteBuilder<void>(
 Widget _continueButton({
   required bool enabled,
   required VoidCallback onPressed,
-  String text = 'Continue',
+  String text = 'Next',
 }) {
   return SizedBox(
     width: double.infinity,
-    height: 56,
+    height: 54,
     child: Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
-        color: enabled ? AppColors.softPurple : AppColors.lightGrey,
-        boxShadow: enabled
-            ? [
-                BoxShadow(
-                  color: AppColors.softPurple.withValues(alpha: 0.3),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ]
-            : null,
+        gradient: enabled ? AppColors.primaryGradient : null,
+        color: enabled ? null : AppColors.softLavender,
       ),
       child: ElevatedButton(
         onPressed: enabled ? onPressed : null,
         style: ElevatedButton.styleFrom(
           backgroundColor: Colors.transparent,
-          disabledBackgroundColor: AppColors.lightGrey,
           shadowColor: Colors.transparent,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
@@ -77,20 +68,20 @@ Widget _continueButton({
 
 Widget _sectionLabel(String text) {
   return Padding(
-    padding: const EdgeInsets.only(bottom: 10),
+    padding: const EdgeInsets.only(bottom: 8),
     child: Text(
-      text,
-      style: GoogleFonts.outfit(
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
+      text.toUpperCase(),
+      style: GoogleFonts.inter(
+        fontSize: 11.5,
+        fontWeight: FontWeight.w700,
         color: AppColors.softPurple,
-        letterSpacing: 1.2,
+        letterSpacing: 1.0,
       ),
     ),
   );
 }
 
-class _EarlyRiskSingleChoiceScreen extends StatelessWidget {
+class _EarlyRiskSingleChoiceScreen extends ConsumerWidget {
   final int currentStep;
   final String section;
   final String question;
@@ -98,6 +89,7 @@ class _EarlyRiskSingleChoiceScreen extends StatelessWidget {
   final String? selectedValue;
   final ValueChanged<String> onSelected;
   final VoidCallback onContinue;
+  final VoidCallback onSkip;
   final String? supportingText;
   final List<(String, Color, String)>? decoratedOptions;
 
@@ -113,6 +105,7 @@ class _EarlyRiskSingleChoiceScreen extends StatelessWidget {
     required this.selectedValue,
     required this.onSelected,
     required this.onContinue,
+    required this.onSkip,
     this.supportingText,
     this.decoratedOptions,
     this.selectedValues,
@@ -120,7 +113,7 @@ class _EarlyRiskSingleChoiceScreen extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final isMulti = onToggle != null;
     final isSelected = isMulti
         ? (selectedValues?.isNotEmpty ?? false)
@@ -129,57 +122,52 @@ class _EarlyRiskSingleChoiceScreen extends StatelessWidget {
       currentStep: currentStep,
       totalSteps: _earlyRiskTotalSteps,
       onBackTap: () => Navigator.pop(context),
+      onSkipTap: onSkip,
+      onSkipAllTap: () => handleSkipAllOnboarding(context, ref),
       bottomButton: _continueButton(enabled: isSelected, onPressed: onContinue),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
           _sectionLabel(section),
           Text(
             question,
-            style: GoogleFonts.outfit(
-              fontSize: 26,
-              fontWeight: FontWeight.bold,
+            style: GoogleFonts.inter(
+              fontSize: 23,
+              fontWeight: FontWeight.w800,
               color: AppColors.textDark,
-              height: 1.3,
-              letterSpacing: -0.5,
+              height: 1.25,
+              letterSpacing: -0.4,
             ),
           ),
           if (supportingText != null) ...[
             const SizedBox(height: 14),
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: AppColors.pureWhite,
+                color: AppColors.softLavender.withValues(alpha: 0.45),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: AppColors.softPurple.withValues(alpha: 0.18),
+                  color: AppColors.softPurple.withValues(alpha: 0.2),
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.shadowColor.withValues(alpha: 0.04),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Icon(
                     Icons.info_outline_rounded,
-                    size: 20,
-                    color: AppColors.softPurple,
+                    size: 18,
+                    color: AppColors.textDark,
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       supportingText!,
                       style: GoogleFonts.inter(
-                        fontSize: 13,
+                        fontSize: 12.5,
                         fontWeight: FontWeight.w500,
-                        color: AppColors.textMedium,
-                        height: 1.45,
+                        color: AppColors.textDark.withValues(alpha: 0.85),
+                        height: 1.4,
                       ),
                     ),
                   ),
@@ -187,7 +175,7 @@ class _EarlyRiskSingleChoiceScreen extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: 28),
+          const SizedBox(height: 22),
           if (decoratedOptions != null)
             for (final option in decoratedOptions!)
               DiagnosisOptionCard(
@@ -247,6 +235,13 @@ class EarlyRiskPeriodRegularityScreen extends ConsumerWidget {
         context,
         _nextRoute(const EarlyRiskCycleLengthScreen()),
       ),
+      onSkip: () {
+        ref.read(onboardingProvider.notifier).clearPeriodRegularityRisk();
+        Navigator.push(
+          context,
+          _nextRoute(const EarlyRiskCycleLengthScreen()),
+        );
+      },
     );
   }
 }
@@ -277,6 +272,10 @@ class EarlyRiskCycleLengthScreen extends ConsumerWidget {
       onSelected: ref.read(onboardingProvider.notifier).setTypicalCycleLength,
       onContinue: () =>
           Navigator.push(context, _nextRoute(const EarlyRiskGap90DaysScreen())),
+      onSkip: () {
+        ref.read(onboardingProvider.notifier).clearTypicalCycleLength();
+        Navigator.push(context, _nextRoute(const EarlyRiskGap90DaysScreen()));
+      },
     );
   }
 }
@@ -301,6 +300,13 @@ class EarlyRiskGap90DaysScreen extends ConsumerWidget {
         context,
         _nextRoute(const EarlyRiskPeriodChangeScreen()),
       ),
+      onSkip: () {
+        ref.read(onboardingProvider.notifier).clearPeriodGap90Days();
+        Navigator.push(
+          context,
+          _nextRoute(const EarlyRiskPeriodChangeScreen()),
+        );
+      },
     );
   }
 }
@@ -326,6 +332,13 @@ class EarlyRiskPeriodChangeScreen extends ConsumerWidget {
         context,
         _nextRoute(const EarlyRiskFacialHairScreen()),
       ),
+      onSkip: () {
+        ref.read(onboardingProvider.notifier).clearPeriodChangeHistory();
+        Navigator.push(
+          context,
+          _nextRoute(const EarlyRiskFacialHairScreen()),
+        );
+      },
     );
   }
 }
@@ -349,6 +362,10 @@ class EarlyRiskFacialHairScreen extends ConsumerWidget {
       onSelected: ref.read(onboardingProvider.notifier).setFacialBodyHairGrowth,
       onContinue: () =>
           Navigator.push(context, _nextRoute(const EarlyRiskAcneScreen())),
+      onSkip: () {
+        ref.read(onboardingProvider.notifier).clearFacialBodyHairGrowth();
+        Navigator.push(context, _nextRoute(const EarlyRiskAcneScreen()));
+      },
     );
   }
 }
@@ -371,6 +388,10 @@ class EarlyRiskAcneScreen extends ConsumerWidget {
       onSelected: ref.read(onboardingProvider.notifier).setAcneSeverity,
       onContinue: () =>
           Navigator.push(context, _nextRoute(const EarlyRiskScalpHairScreen())),
+      onSkip: () {
+        ref.read(onboardingProvider.notifier).clearAcneSeverity();
+        Navigator.push(context, _nextRoute(const EarlyRiskScalpHairScreen()));
+      },
     );
   }
 }
@@ -395,6 +416,13 @@ class EarlyRiskScalpHairScreen extends ConsumerWidget {
         context,
         _nextRoute(const EarlyRiskWeightChangeScreen()),
       ),
+      onSkip: () {
+        ref.read(onboardingProvider.notifier).clearScalpHairThinning();
+        Navigator.push(
+          context,
+          _nextRoute(const EarlyRiskWeightChangeScreen()),
+        );
+      },
     );
   }
 }
@@ -426,6 +454,13 @@ class EarlyRiskWeightChangeScreen extends ConsumerWidget {
         context,
         _nextRoute(const EarlyRiskFamilyHistoryScreen()),
       ),
+      onSkip: () {
+        ref.read(onboardingProvider.notifier).clearRecentWeightChange();
+        Navigator.push(
+          context,
+          _nextRoute(const EarlyRiskFamilyHistoryScreen()),
+        );
+      },
     );
   }
 }
@@ -458,6 +493,13 @@ class EarlyRiskFamilyHistoryScreen extends ConsumerWidget {
         context,
         _nextRoute(const EarlyRiskMetabolicConditionsScreen()),
       ),
+      onSkip: () {
+        ref.read(onboardingProvider.notifier).clearFamilyConditions();
+        Navigator.push(
+          context,
+          _nextRoute(const EarlyRiskMetabolicConditionsScreen()),
+        );
+      },
     );
   }
 }
@@ -491,6 +533,13 @@ class EarlyRiskMetabolicConditionsScreen extends ConsumerWidget {
         context,
         _nextRoute(const EarlyRiskPhysicalActivityScreen()),
       ),
+      onSkip: () {
+        ref.read(onboardingProvider.notifier).clearMetabolicConditions();
+        Navigator.push(
+          context,
+          _nextRoute(const EarlyRiskPhysicalActivityScreen()),
+        );
+      },
     );
   }
 }
@@ -520,6 +569,10 @@ class EarlyRiskPhysicalActivityScreen extends ConsumerWidget {
       onSelected: ref.read(onboardingProvider.notifier).setPhysicalActivity,
       onContinue: () =>
           Navigator.push(context, _nextRoute(const EarlyRiskSleepScreen())),
+      onSkip: () {
+        ref.read(onboardingProvider.notifier).clearPhysicalActivity();
+        Navigator.push(context, _nextRoute(const EarlyRiskSleepScreen()));
+      },
     );
   }
 }
@@ -544,6 +597,13 @@ class EarlyRiskSleepScreen extends ConsumerWidget {
         context,
         _nextRoute(const EarlyRiskStressScaleScreen()),
       ),
+      onSkip: () {
+        ref.read(onboardingProvider.notifier).clearSleepDuration();
+        Navigator.push(
+          context,
+          _nextRoute(const EarlyRiskStressScaleScreen()),
+        );
+      },
     );
   }
 }
@@ -570,6 +630,14 @@ class EarlyRiskStressScaleScreen extends ConsumerWidget {
       currentStep: 19,
       totalSteps: _earlyRiskTotalSteps,
       onBackTap: () => Navigator.pop(context),
+      onSkipTap: () {
+        notifier.clearStressLevel();
+        Navigator.push(
+          context,
+          _nextRoute(const EarlyRiskPregnancyScreen()),
+        );
+      },
+      onSkipAllTap: () => handleSkipAllOnboarding(context, ref),
       bottomButton: _continueButton(
         enabled: selected != null,
         onPressed: () => Navigator.push(
@@ -580,52 +648,45 @@ class EarlyRiskStressScaleScreen extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
           _sectionLabel('LIFESTYLE'),
           Text(
             'How would you describe your stress level?',
-            style: GoogleFonts.outfit(
-              fontSize: 26,
-              fontWeight: FontWeight.bold,
+            style: GoogleFonts.inter(
+              fontSize: 23,
+              fontWeight: FontWeight.w800,
               color: AppColors.textDark,
-              height: 1.3,
-              letterSpacing: -0.5,
+              height: 1.25,
+              letterSpacing: -0.4,
             ),
           ),
           const SizedBox(height: 14),
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: AppColors.pureWhite,
+              color: AppColors.softLavender.withValues(alpha: 0.45),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: AppColors.softPurple.withValues(alpha: 0.18),
+                color: AppColors.softPurple.withValues(alpha: 0.2),
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.shadowColor.withValues(alpha: 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Icon(
                   Icons.info_outline_rounded,
-                  size: 20,
-                  color: AppColors.softPurple,
+                  size: 18,
+                  color: AppColors.textDark,
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'Rate your stress from 1 — Very low to 5 — Very high.',
                     style: GoogleFonts.inter(
-                      fontSize: 13,
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w500,
-                      color: AppColors.textMedium,
-                      height: 1.45,
+                      color: AppColors.textDark.withValues(alpha: 0.85),
+                      height: 1.4,
                     ),
                   ),
                 ),
@@ -780,6 +841,14 @@ class EarlyRiskPregnancyScreen extends ConsumerWidget {
           );
         }
       },
+      onSkip: () {
+        // Skipped pregnancy question means "unknown", never "No".
+        ref.read(onboardingProvider.notifier).clearPregnancyStatus();
+        Navigator.push(
+          context,
+          _nextRoute(const PregnancyAwareResultScreen()),
+        );
+      },
     );
   }
 }
@@ -812,6 +881,13 @@ class EarlyRiskReproductiveContextScreen extends ConsumerWidget {
         context,
         _nextRoute(const EarlyRiskMenstrualConditionScreen()),
       ),
+      onSkip: () {
+        ref.read(onboardingProvider.notifier).clearReproductiveContext();
+        Navigator.push(
+          context,
+          _nextRoute(const EarlyRiskMenstrualConditionScreen()),
+        );
+      },
     );
   }
 }
@@ -857,6 +933,12 @@ class _EarlyRiskMenstrualConditionScreenState
       currentStep: 22,
       totalSteps: _earlyRiskTotalSteps,
       onBackTap: () => Navigator.pop(context),
+      onSkipTap: () {
+        _conditionController.clear();
+        notifier.clearMenstrualAffectingCondition();
+        Navigator.push(context, _nextRoute(const EarlyRiskResultScreen()));
+      },
+      onSkipAllTap: () => handleSkipAllOnboarding(context, ref),
       bottomButton: _continueButton(
         enabled: hasSelection,
         onPressed: () {
@@ -869,19 +951,19 @@ class _EarlyRiskMenstrualConditionScreenState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
           _sectionLabel('IMPORTANT SAFETY QUESTIONS'),
           Text(
             'Do you have any known medical condition that affects your menstrual cycle?',
-            style: GoogleFonts.outfit(
-              fontSize: 26,
-              fontWeight: FontWeight.bold,
+            style: GoogleFonts.inter(
+              fontSize: 23,
+              fontWeight: FontWeight.w800,
               color: AppColors.textDark,
-              height: 1.3,
-              letterSpacing: -0.5,
+              height: 1.25,
+              letterSpacing: -0.4,
             ),
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 22),
           for (final option in _options)
             DiagnosisOptionCard(
               label: option,
@@ -1318,6 +1400,130 @@ class EarlyRiskResultScreen extends ConsumerWidget {
       menstrualAffectingConditionDetails:
           onboardingState.menstrualAffectingConditionDetails,
     );
+
+    if (!tempAssessment.hasEnoughInformation) {
+      return Scaffold(
+        backgroundColor: AppColors.creamWhite,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          leading: IconButton(
+            onPressed: () => Navigator.pop(context),
+            icon: const Icon(
+              Icons.arrow_back_ios_new_rounded,
+              color: AppColors.textDark,
+              size: 20,
+            ),
+          ),
+        ),
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: AppColors.pureWhite,
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(
+                    color: AppColors.softPurple.withValues(alpha: 0.15),
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _sectionLabel('Early Risk Assessment'),
+                    Text(
+                      'Not enough information',
+                      style: GoogleFonts.outfit(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'You skipped several questions, so we do not have enough information to calculate an awareness indication yet. You can answer them later anytime from Symptoms Assessment.',
+                      style: GoogleFonts.inter(
+                        fontSize: 14,
+                        color: AppColors.textMedium,
+                        height: 1.45,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 54,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(20),
+                          gradient: AppColors.primaryGradient,
+                        ),
+                        child: ElevatedButton(
+                          onPressed: onboardingState.isSubmitting
+                              ? null
+                              : () => _navigateToTab(context, ref, 0),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.transparent,
+                            shadowColor: Colors.transparent,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                          ),
+                          child: onboardingState.isSubmitting
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.5,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Text(
+                                  'Answer later',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(context),
+                        style: OutlinedButton.styleFrom(
+                          side: BorderSide(
+                            color: AppColors.softPurple.withValues(alpha: 0.35),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                        ),
+                        child: Text(
+                          'Answer questions',
+                          style: GoogleFonts.inter(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textMedium,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     final riskCategory = tempAssessment.calculatedRiskCategoryLabel;
 

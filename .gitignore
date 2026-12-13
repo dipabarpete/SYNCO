@@ -1,4 +1,5 @@
 # Miscellaneous
+secrets.json
 *.class
 *.log
 *.pyc

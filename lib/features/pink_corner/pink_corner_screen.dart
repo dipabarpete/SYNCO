@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shimmer/shimmer.dart';
 import '../../core/theme/app_colors.dart';
 import 'pcos_article_screen.dart';
+import 'report_learn_plan_screen.dart';
 import 'placeholder_topic_screen.dart';
 import 'reproductive_health_screen.dart';
 import 'stress_wellbeing_screen.dart';
@@ -122,6 +123,73 @@ class PinkCornerScreen extends ConsumerWidget {
 
             // Your Movement — shared card displaying live movement progress & streak
             const YourMovementCard(),
+            const SizedBox(height: 14),
+
+            // Personalized Report Plan (Fixed Indian Diet + Beginner Exercise)
+            InkWell(
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const ReportLearnPlanScreen(),
+                  ),
+                );
+              },
+              borderRadius: BorderRadius.circular(20),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.pureWhite,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: AppColors.softPurple.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.softLavender,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Icon(
+                        Icons.assignment_outlined,
+                        color: AppColors.softPurple,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Your Report Diet & Exercise Plan',
+                            style: GoogleFonts.outfit(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textDark,
+                            ),
+                          ),
+                          Text(
+                            'Weekly Indian meal table & beginner exercises from your confirmed report',
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              color: AppColors.textMedium,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: AppColors.softPurple,
+                    ),
+                  ],
+                ),
+              ),
+            ),
             const SizedBox(height: 24),
 
             // 1. Explore Topics (2-Column Grid)

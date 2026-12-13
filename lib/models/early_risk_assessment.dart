@@ -200,6 +200,26 @@ class EarlyRiskAssessment {
     return score;
   }
 
+  /// Returns true when enough non-skipped answers exist to compute a
+  /// meaningful awareness indication.
+  bool get hasEnoughInformation {
+    int answered = 0;
+    if (periodRegularity != null) answered++;
+    if (typicalCycleLength != null) answered++;
+    if (periodGap90Days != null) answered++;
+    if (periodChangeHistory != null) answered++;
+    if (facialBodyHairGrowth != null) answered++;
+    if (acneSeverity != null) answered++;
+    if (scalpHairThinning != null) answered++;
+    if (recentWeightChange != null) answered++;
+    if (familyConditions.isNotEmpty) answered++;
+    if (diagnosedMetabolicConditions.isNotEmpty) answered++;
+    if (physicalActivity != null) answered++;
+    if (sleepDuration != null) answered++;
+    if (stressLevel != null) answered++;
+    return answered >= 4;
+  }
+
   String get calculatedRiskCategoryLabel {
     if (riskCategoryLabel != null && riskCategoryLabel!.isNotEmpty) {
       return riskCategoryLabel!;

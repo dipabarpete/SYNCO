@@ -12,7 +12,7 @@ import 'features/auth/screens/splash_screen.dart';
 import 'features/auth/screens/welcome_entry_screen.dart';
 
 import 'features/doctor/screens/verification/professional_step_screen.dart';
-import 'features/onboarding/screens/onboarding_name_screen.dart';
+import 'features/onboarding/screens/user_registration_screen.dart';
 
 import 'features/doctor_dashboard/screens/doctor_dashboard_screen.dart';
 import 'features/home/home_dashboard_screen.dart';
@@ -185,7 +185,7 @@ class _HerSyncAuthGatewayState
 
       if (!profile.onboardingCompleted) {
         debugPrint('[DIAGNOSTIC] RESUMING USER ONBOARDING');
-        return const OnboardingNameScreen();
+        return const UserRegistrationScreen();
       }
 
       debugPrint('[DIAGNOSTIC] ROUTING TO USER DASHBOARD');
