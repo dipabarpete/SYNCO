@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/navigation/app_navigator.dart';
 import 'core/services/notification_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/custom_bottom_nav_bar.dart';
+import 'core/widgets/synco_ui.dart';
 import 'models/user_profile.dart';
 
 import 'features/auth/providers/auth_provider.dart';
@@ -42,6 +44,17 @@ class HerSyncApp extends ConsumerWidget {
       themeMode: ThemeMode.light,
 
       navigatorKey: AppNavigator.navigatorKey,
+
+      builder: (context, child) {
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: const SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.dark,
+            statusBarBrightness: Brightness.light,
+          ),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
 
       home: const HerSyncAuthGateway(),
     );
@@ -210,9 +223,12 @@ class _AuthLoadingScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Scaffold(
-      backgroundColor: Color(0xFFFAF8F5),
-      body: Center(
-        child: CircularProgressIndicator(),
+      body: SyncoFloralBackground(
+        child: SyncoStateView(
+          isLoading: true,
+          title: 'Preparing your space',
+          subtitle: 'Syncing your SYNCO profile...',
+        ),
       ),
     );
   }
@@ -232,39 +248,36 @@ class _AuthErrorScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFFAF8F5),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.cloud_off_rounded,
-                  size: 48,
-                  color: Color(0xFFC94A6E),
+      body: SyncoFloralBackground(
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Center(
+              child: SyncoCard(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.cloud_off_rounded,
+                      size: 48,
+                      color: Color(0xFFC94A6E),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      message,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 15),
+                    ),
+                    const SizedBox(height: 24),
+                    SyncoPillButton(label: 'Retry', onPressed: onRetry),
+                    const SizedBox(height: 12),
+                    SyncoSecondaryPillButton(
+                      label: 'Log Out',
+                      onPressed: onLogout,
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 16),
-                Text(
-                  message,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 15),
-                ),
-                const SizedBox(height: 24),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: onRetry,
-                    child: const Text('Retry'),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextButton(
-                  onPressed: onLogout,
-                  child: const Text('Log Out'),
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -325,6 +338,7 @@ class _HerSyncMainLayoutState
     ref.read(notificationControllerProvider);
 
     return Scaffold(
+      extendBody: true,
 
       // -----------------------------------------------------------------------
       // CURRENT SCREEN

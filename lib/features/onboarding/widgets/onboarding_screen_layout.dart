@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../app.dart';
 import '../../../core/navigation/app_navigator.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/synco_ui.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/onboarding_provider.dart';
 
@@ -66,40 +67,19 @@ class OnboardingScreenLayout extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: AppColors.creamWhite,
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              AppColors.creamWhite,
-              Color(0xFFFFF0F5),
-              Color(0xFFFAF8F5),
-            ],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-          ),
-        ),
+      body: SyncoFloralBackground(
         child: SafeArea(
           child: Column(
             children: [
-              // Top Bar: Back Button, Step Counter & Skip all
               Padding(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
+                    const EdgeInsets.symmetric(horizontal: 20.0, vertical: 10.0),
                 child: Row(
                   children: [
                     if (onBackTap != null)
-                      IconButton(
-                        onPressed: onBackTap,
-                        icon: const Icon(
-                          Icons.arrow_back_ios_new_rounded,
-                          color: AppColors.textDark,
-                          size: 20,
-                        ),
-                      )
+                      SyncoBackButton(onTap: onBackTap)
                     else
-                      const SizedBox(width: 48),
+                      const SizedBox(width: 42),
                     const Spacer(),
                     Text(
                       'Step $currentStep of $safeTotal',
@@ -123,78 +103,52 @@ class OnboardingScreenLayout extends StatelessWidget {
                         ),
                       )
                     else
-                      const SizedBox(width: 48),
+                      const SizedBox(width: 42),
                   ],
                 ),
               ),
-
-              // Progress Bar Line
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24.0),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: progress,
-                    minHeight: 4,
-                    backgroundColor:
-                        AppColors.softLavender.withValues(alpha: 0.5),
-                    valueColor:
-                        const AlwaysStoppedAnimation<Color>(AppColors.softPurple),
-                  ),
-                ),
-              ),
-
-              // Content Area
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24.0,
-                    vertical: 16.0,
-                  ),
-                  child: SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    child: child,
-                  ),
-                ),
-              ),
-
-              // Bottom Buttons Container
-              if (bottomButton != null || onSkipTap != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (bottomButton != null) bottomButton!,
-                      if (onSkipTap != null) ...[
-                        const SizedBox(height: 10),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 48,
-                          child: OutlinedButton(
-                            onPressed: onSkipTap,
-                            style: OutlinedButton.styleFrom(
-                              side: BorderSide(
-                                color: AppColors.softPurple.withValues(alpha: 0.35),
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(18),
-                              ),
-                            ),
-                            child: Text(
-                              'Skip',
-                              style: GoogleFonts.inter(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textMedium,
-                              ),
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+                  child: SyncoCard(
+                    padding: const EdgeInsets.fromLTRB(22, 18, 22, 20),
+                    child: Column(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: progress,
+                            minHeight: 5,
+                            backgroundColor:
+                                AppColors.softLavender.withValues(alpha: 0.6),
+                            valueColor: const AlwaysStoppedAnimation<Color>(
+                              AppColors.softPurple,
                             ),
                           ),
                         ),
+                        const SizedBox(height: 14),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            physics: const BouncingScrollPhysics(),
+                            child: child,
+                          ),
+                        ),
+                        if (bottomButton != null) ...[
+                          const SizedBox(height: 12),
+                          bottomButton!,
+                        ],
+                        if (onSkipTap != null) ...[
+                          const SizedBox(height: 10),
+                          SyncoSecondaryPillButton(
+                            label: 'Skip',
+                            onPressed: onSkipTap,
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
+              ),
             ],
           ),
         ),

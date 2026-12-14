@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../app.dart';
 import '../../../core/navigation/app_navigator.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/synco_ui.dart';
 import '../providers/onboarding_provider.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../widgets/diagnosis_option_card.dart';
@@ -27,34 +28,9 @@ Route<void> _nextRoute(Widget page) => PageRouteBuilder<void>(
     );
 
 Widget _continueButton({required bool enabled, required VoidCallback onPressed}) {
-  return SizedBox(
-    width: double.infinity,
-    height: 54,
-    child: Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: enabled ? AppColors.primaryGradient : null,
-        color: enabled ? null : AppColors.softLavender,
-      ),
-      child: ElevatedButton(
-        onPressed: enabled ? onPressed : null,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.transparent,
-          shadowColor: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-        ),
-        child: Text(
-          'Continue',
-          style: GoogleFonts.inter(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            color: enabled ? Colors.white : AppColors.textLight,
-          ),
-        ),
-      ),
-    ),
+  return SyncoPillButton(
+    label: 'Continue',
+    onPressed: enabled ? onPressed : null,
   );
 }
 
@@ -1223,55 +1199,11 @@ class PersonalizedNextStepsScreen extends ConsumerWidget {
               // Primary CTA Button
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 56,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      gradient: AppColors.primaryGradient,
-                    ),
-                    child: ElevatedButton(
-                      onPressed: onboardingState.isSubmitting
-                          ? null
-                          : () => _onGoToApp(context, ref),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.transparent,
-                        shadowColor: Colors.transparent,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                      ),
-                      child: onboardingState.isSubmitting
-                          ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.5,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  'Go to My SYNCO',
-                                  style: GoogleFonts.inter(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                const Icon(
-                                  Icons.arrow_forward_rounded,
-                                  color: Colors.white,
-                                  size: 20,
-                                ),
-                              ],
-                            ),
-                    ),
-                  ),
+                child: SyncoPillButton(
+                  label: 'Go to My SYNCO',
+                  trailingIcon: Icons.arrow_forward_rounded,
+                  isLoading: onboardingState.isSubmitting,
+                  onPressed: () => _onGoToApp(context, ref),
                 ),
               ),
             ],

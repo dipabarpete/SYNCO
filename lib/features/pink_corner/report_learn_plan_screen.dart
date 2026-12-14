@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lottie/lottie.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/synco_ui.dart';
 import '../../providers/app_providers.dart';
 import '../auth/providers/auth_provider.dart';
 import '../kyra/lab_report_screen.dart';
@@ -99,34 +100,36 @@ class _ReportLearnPlanScreenState extends ConsumerState<ReportLearnPlanScreen> {
   Widget build(BuildContext context) {
     final reportsAsync = ref.watch(confirmedReportsProvider);
 
-    return Scaffold(
-      backgroundColor: AppColors.creamWhite,
-      appBar: AppBar(
+    return SyncoFloralBackground(
+      child: Scaffold(
         backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          onPressed: () => Navigator.pop(context),
-          icon: const Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: AppColors.textDark,
-            size: 20,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          leading: const Padding(
+            padding: EdgeInsets.only(left: 12),
+            child: Center(child: SyncoBackButton()),
+          ),
+          title: Text(
+            'Your Report Plan',
+            style: GoogleFonts.playfairDisplay(
+              fontWeight: FontWeight.bold,
+              fontSize: 21,
+              color: AppColors.textDark,
+            ),
           ),
         ),
-        title: Text(
-          'Your Report Plan',
-          style: GoogleFonts.outfit(
-            fontWeight: FontWeight.bold,
-            color: AppColors.textDark,
+        body: reportsAsync.when(
+          loading: () => const SyncoStateView(
+            isLoading: true,
+            title: 'Loading your plan',
+            subtitle: 'Checking your confirmed report...',
           ),
-        ),
-      ),
-      body: reportsAsync.when(
-        loading: () => const Center(
-          child: CircularProgressIndicator(color: AppColors.softPurple),
-        ),
-        error: (_, _) => const Center(
-          child: Text('Unable to load your confirmed report.'),
-        ),
+          error: (_, _) => const SyncoStateView(
+            icon: Icons.error_outline_rounded,
+            title: 'Could not load report',
+            subtitle: 'Unable to load your confirmed report right now.',
+          ),
         data: (reports) {
           final latest = reports.isNotEmpty ? reports.first : null;
           final plan = ReportLearnPlanContent.build(
@@ -220,6 +223,7 @@ class _ReportLearnPlanScreenState extends ConsumerState<ReportLearnPlanScreen> {
           );
         },
       ),
+    ),
     );
   }
 

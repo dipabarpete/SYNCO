@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1004,14 +1005,17 @@ final previous = state.firstWhere(
   /// Returns `true` only when the post was successfully persisted (and the
   /// optimistic placeholder replaced by the real document). On failure the
   /// optimistic post is removed from the feed.
-  Future<bool> addPost(CommunityPost post) async {
+  Future<bool> addPost(CommunityPost post, {Uint8List? imageBytes}) async {
     // Optimistic Update
     final tempId = 'temp_${DateTime.now().millisecondsSinceEpoch}';
     final tempPost = post.copyWith(id: tempId);
     state = [tempPost, ...state];
 
     try {
-      final updatedPost = await _service.createPost(tempPost);
+      final updatedPost = await _service.createPost(
+        tempPost,
+        imageBytes: imageBytes,
+      );
       if (updatedPost != null) {
         state = [
           for (final p in state)
@@ -1257,26 +1261,50 @@ class KyraNotifier extends StateNotifier<List<KyraMessage>> {
     final reports =
         ref.read(confirmedReportsProvider).valueOrNull ?? const <ConfirmedLabReport>[];
 
+    final replyId = 'k_${DateTime.now().millisecondsSinceEpoch}';
+    final buffer = StringBuffer();
+    var addedReplyBubble = false;
+
     try {
-      final responseText = await apiService.sendMessage(
+      await for (final chunk in apiService.streamMessage(
         userText,
         const {},
         confirmedReports: reports,
         isUnder18: _isUserUnder18(),
-      );
-
-      final kyraReply = KyraMessage(
-        id: 'k_${DateTime.now().millisecondsSinceEpoch}',
-        sender: KyraSender.kyra,
-        text: responseText,
-        timestamp: DateTime.now(),
-      );
-
-      if (mounted) {
-        state = [...state, kyraReply];
-        if (uid != null && uid.isNotEmpty) {
-          unawaited(repo.saveChatMessage(kyraReply, uid));
+      )) {
+        buffer.write(chunk);
+        final currentText = buffer.toString();
+        if (!mounted) return;
+        final updatedMsg = KyraMessage(
+          id: replyId,
+          sender: KyraSender.kyra,
+          text: currentText,
+          timestamp: DateTime.now(),
+        );
+        if (!addedReplyBubble) {
+          addedReplyBubble = true;
+          state = [...state, updatedMsg];
+          ref.read(kyraIsGeneratingProvider.notifier).state = false;
+        } else {
+          state = [
+            for (final m in state)
+              if (m.id == replyId) updatedMsg else m,
+          ];
         }
+      }
+
+      if (mounted && addedReplyBubble && uid != null && uid.isNotEmpty) {
+        unawaited(
+          repo.saveChatMessage(
+            KyraMessage(
+              id: replyId,
+              sender: KyraSender.kyra,
+              text: buffer.toString(),
+              timestamp: DateTime.now(),
+            ),
+            uid,
+          ),
+        );
       }
     } on GeminiConfigException catch (e) {
       if (mounted) {
@@ -1284,6 +1312,18 @@ class KyraNotifier extends StateNotifier<List<KyraMessage>> {
           ...state,
           KyraMessage(
             id: 'k_cfg_${DateTime.now().millisecondsSinceEpoch}',
+            sender: KyraSender.kyra,
+            text: e.message,
+            timestamp: DateTime.now(),
+          ),
+        ];
+      }
+    } on GeminiApiException catch (e) {
+      if (mounted) {
+        state = [
+          ...state,
+          KyraMessage(
+            id: 'k_api_${DateTime.now().millisecondsSinceEpoch}',
             sender: KyraSender.kyra,
             text: e.message,
             timestamp: DateTime.now(),

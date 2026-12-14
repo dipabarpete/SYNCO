@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../core/gemini_service.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/synco_ui.dart';
 import 'services/ai_analysis_service.dart';
 
 class FoodScannerScreen extends StatefulWidget {
@@ -26,10 +28,14 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
       imageQuality: 80,
     );
     if (image != null) {
+      setState(() {
+        _isLoading = true;
+        _analysisResult = null;
+      });
       final bytes = await image.readAsBytes();
+      if (!mounted) return;
       setState(() {
         _imageBase64 = base64Encode(bytes);
-        _analysisResult = null; // reset result
       });
       _analyzeFood();
     }
@@ -37,18 +43,48 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
 
   Future<void> _analyzeFood() async {
     if (_imageBase64 == null) return;
-    
-    setState(() => _isLoading = true);
-    
-    final result = await _apiService.analyzeFood(
-      _imageBase64!, 
-      "Analyze this food for nutritional insights and PCOS impact.",
-    );
-    
+
     setState(() {
-      _isLoading = false;
-      _analysisResult = result;
+      _isLoading = true;
+      _analysisResult = null;
     });
+
+    final buffer = StringBuffer();
+    try {
+      await for (final chunk in _apiService.streamFoodAnalysis(
+        _imageBase64!,
+        'Analyze this food briefly for PCOS & cycle nutrition.',
+      )) {
+        buffer.write(chunk);
+        if (!mounted) return;
+        setState(() {
+          _isLoading = false;
+          _analysisResult = buffer.toString();
+        });
+      }
+    } on GeminiConfigException catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _analysisResult = e.message;
+        });
+      }
+    } on GeminiApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _analysisResult = e.message;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _analysisResult =
+              'Unable to analyze this meal right now. Please try again.';
+        });
+      }
+    }
   }
 
   @override
@@ -61,16 +97,17 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
         centerTitle: true,
         title: Text(
           'Food Scanner',
-          style: GoogleFonts.outfit(
-            fontSize: 20,
+          style: GoogleFonts.playfairDisplay(
+            fontSize: 22,
             fontWeight: FontWeight.bold,
             color: AppColors.textDark,
           ),
         ),
         iconTheme: const IconThemeData(color: AppColors.textDark),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+      body: SyncoFloralBackground(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -205,6 +242,7 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
               ),
           ],
         ),
+      ),
       ),
     );
   }

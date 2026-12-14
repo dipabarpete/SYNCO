@@ -14,7 +14,7 @@ class TrackerMeta {
 
   static const TrackerMeta sleep = TrackerMeta(
     icon: Icons.bedtime_rounded,
-    color: AppColors.sleepColor,
+    color: AppColors.darkGreen,
   );
   static const TrackerMeta water = TrackerMeta(
     icon: Icons.water_drop_rounded,
@@ -22,27 +22,27 @@ class TrackerMeta {
   );
   static const TrackerMeta steps = TrackerMeta(
     icon: Icons.directions_walk_rounded,
-    color: AppColors.stepsColor,
+    color: AppColors.darkGreen,
   );
   static const TrackerMeta sugar = TrackerMeta(
     icon: Icons.cake_rounded,
-    color: AppColors.sugarColor,
+    color: AppColors.accentCoral,
   );
   static const TrackerMeta supplements = TrackerMeta(
     icon: Icons.medication_rounded,
-    color: AppColors.rosePink,
+    color: AppColors.accentCoral,
   );
   static const TrackerMeta wellness = TrackerMeta(
     icon: Icons.spa_rounded,
-    color: AppColors.softPurpleLight,
+    color: Color(0xFF7C5CBF),
   );
   static const TrackerMeta food = TrackerMeta(
     icon: Icons.restaurant_rounded,
-    color: AppColors.peachCoral,
+    color: AppColors.accentOrange,
   );
   static const TrackerMeta weight = TrackerMeta(
     icon: Icons.monitor_weight_rounded,
-    color: AppColors.weightColor,
+    color: AppColors.accentPink,
   );
 
   static TrackerMeta of(HealthTrackerType type) {

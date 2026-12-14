@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/synco_ui.dart';
 import '../../../models/user_profile.dart';
 import '../providers/onboarding_provider.dart';
 import '../widgets/diagnosis_option_card.dart';
@@ -93,44 +94,10 @@ class OnboardingPcosScreen extends ConsumerWidget {
         _openEarlyRisk(context);
       },
       onSkipAllTap: () => handleSkipAllOnboarding(context, ref),
-      bottomButton: SizedBox(
-        width: double.infinity,
-        height: 54,
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            gradient: isOptionSelected ? AppColors.primaryGradient : null,
-            color: isOptionSelected ? null : AppColors.softLavender,
-          ),
-          child: ElevatedButton(
-            onPressed: isOptionSelected ? onContinuePressed : null,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.transparent,
-              shadowColor: Colors.transparent,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-            ),
-            child: onboardingState.isSubmitting
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      color: Colors.white,
-                    ),
-                  )
-                : Text(
-                    'Continue',
-                    style: GoogleFonts.inter(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color:
-                          isOptionSelected ? Colors.white : AppColors.textLight,
-                    ),
-                  ),
-          ),
-        ),
+      bottomButton: SyncoPillButton(
+        label: 'Continue',
+        isLoading: onboardingState.isSubmitting,
+        onPressed: isOptionSelected ? onContinuePressed : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -138,12 +105,11 @@ class OnboardingPcosScreen extends ConsumerWidget {
           const SizedBox(height: 8),
           Text(
             'Have you been diagnosed with PCOS, PCOD, or PMOS?',
-            style: GoogleFonts.outfit(
-              fontSize: 26,
+            style: GoogleFonts.playfairDisplay(
+              fontSize: 25,
               fontWeight: FontWeight.bold,
               color: AppColors.textDark,
               height: 1.25,
-              letterSpacing: -0.5,
             ),
           ),
           const SizedBox(height: 22),

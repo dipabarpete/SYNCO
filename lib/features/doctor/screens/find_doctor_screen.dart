@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/synco_ui.dart';
 import '../../../providers/app_providers.dart';
 import '../models/doctor.dart';
 import 'all_doctors_screen.dart';
@@ -47,22 +48,14 @@ class _FindDoctorScreenState extends ConsumerState<FindDoctorScreen> {
   Widget build(BuildContext context) {
     final doctorsAsync = ref.watch(doctorsProvider);
 
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: Image.asset(
-            'assets/images/whisper_room_bg.jpg',
-            fit: BoxFit.cover,
-            alignment: Alignment.center,
-          ),
-        ),
-        Scaffold(
-          backgroundColor: Colors.transparent,
-          appBar: AppBar(
-            title: Text(
-              'Find a Doctor',
-              style: GoogleFonts.outfit(
-                fontSize: 20,
+    return SyncoFloralBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: Text(
+            'Find a Doctor',
+            style: GoogleFonts.playfairDisplay(
+              fontSize: 22,
                 fontWeight: FontWeight.bold,
                 color: AppColors.textDark,
               ),
@@ -255,7 +248,7 @@ class _FindDoctorScreenState extends ConsumerState<FindDoctorScreen> {
                                 ),
                               ),
                             ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 96),
                         ],
                       );
                     },
@@ -270,7 +263,6 @@ class _FindDoctorScreenState extends ConsumerState<FindDoctorScreen> {
             ),
           ),
         ),
-      ],
     );
   }
 

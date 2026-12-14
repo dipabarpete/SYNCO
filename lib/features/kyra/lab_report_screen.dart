@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../core/gemini_service.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/synco_ui.dart';
 import '../../providers/app_providers.dart';
 import '../auth/providers/auth_provider.dart';
 import '../onboarding/providers/onboarding_provider.dart';
@@ -168,6 +169,12 @@ class _LabReportScreenState extends ConsumerState<LabReportScreen> {
         _isExtracting = false;
         _errorMessage = e.message;
       });
+    } on GeminiApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isExtracting = false;
+        _errorMessage = e.message;
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -288,56 +295,59 @@ class _LabReportScreenState extends ConsumerState<LabReportScreen> {
     final under18 = _isUnder18;
     final savedReportsAsync = ref.watch(confirmedReportsProvider);
 
-    return Scaffold(
-      backgroundColor: AppColors.creamWhite,
-      appBar: AppBar(
+    return SyncoFloralBackground(
+      child: Scaffold(
         backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          onPressed: () {
-            if (_step == _LabFlowStep.upload) {
-              Navigator.pop(context);
-            } else {
-              setState(() {
-                _step = _LabFlowStep.values[_step.index - 1];
-              });
-            }
-          },
-          icon: const Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: AppColors.textDark,
-            size: 20,
-          ),
-        ),
-        title: Text(
-          'Lab Report Interpreter',
-          style: GoogleFonts.outfit(
-            fontWeight: FontWeight.bold,
-            color: AppColors.textDark,
-          ),
-        ),
-      ),
-      body: SafeArea(
-        child: under18
-            ? _buildUnder18Blocked()
-            : SingleChildScrollView(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (_errorMessage != null) ...[
-                      _buildErrorBanner(_errorMessage!),
-                      const SizedBox(height: 16),
-                    ],
-                    if (_step == _LabFlowStep.upload)
-                      _buildUploadStep(savedReportsAsync),
-                    if (_step == _LabFlowStep.verify) _buildVerifyStep(),
-                    if (_step == _LabFlowStep.summaryAndSafety)
-                      _buildSummaryAndSafetyStep(),
-                    if (_step == _LabFlowStep.plan) _buildPlanStep(),
-                  ],
-                ),
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          leading: Padding(
+            padding: const EdgeInsets.only(left: 12),
+            child: Center(
+              child: SyncoBackButton(
+                onTap: () {
+                  if (_step == _LabFlowStep.upload) {
+                    Navigator.pop(context);
+                  } else {
+                    setState(() {
+                      _step = _LabFlowStep.values[_step.index - 1];
+                    });
+                  }
+                },
               ),
+            ),
+          ),
+          title: Text(
+            'Lab Report Interpreter',
+            style: GoogleFonts.playfairDisplay(
+              fontWeight: FontWeight.bold,
+              fontSize: 21,
+              color: AppColors.textDark,
+            ),
+          ),
+        ),
+        body: SafeArea(
+          child: under18
+              ? _buildUnder18Blocked()
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (_errorMessage != null) ...[
+                        _buildErrorBanner(_errorMessage!),
+                        const SizedBox(height: 16),
+                      ],
+                      if (_step == _LabFlowStep.upload)
+                        _buildUploadStep(savedReportsAsync),
+                      if (_step == _LabFlowStep.verify) _buildVerifyStep(),
+                      if (_step == _LabFlowStep.summaryAndSafety)
+                        _buildSummaryAndSafetyStep(),
+                      if (_step == _LabFlowStep.plan) _buildPlanStep(),
+                    ],
+                  ),
+                ),
+        ),
       ),
     );
   }

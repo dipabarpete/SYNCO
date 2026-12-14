@@ -128,7 +128,7 @@ class _PeriodCycleOverviewCardState extends State<PeriodCycleOverviewCard> {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(28),
         border: Border.all(
           color: AppColors.softPurple.withValues(alpha: 0.15),
           width: 1.2,
@@ -469,6 +469,8 @@ class _PeriodCycleOverviewCardState extends State<PeriodCycleOverviewCard> {
           'Est. ${DateFormat('MMM d').format(widget.estimatedRangeStart!)}–${DateFormat('MMM d').format(widget.estimatedRangeEnd!)}';
     } else if (widget.daysUntilNextPeriod == 0) {
       nextPeriodText = 'Due today';
+    } else if (widget.daysUntilNextPeriod == 1) {
+      nextPeriodText = 'In 1 Day';
     } else {
       nextPeriodText = 'In ${widget.daysUntilNextPeriod} Days';
     }
@@ -479,23 +481,25 @@ class _PeriodCycleOverviewCardState extends State<PeriodCycleOverviewCard> {
             : 'Need more logs';
 
     final String ovulationText = widget.isCycleLengthKnown
-        ? 'In ${widget.daysUntilOvulation} Days'
+        ? (widget.daysUntilOvulation == 1
+            ? 'In 1 Day'
+            : 'In ${widget.daysUntilOvulation} Days')
         : 'Need more logs';
 
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.paleGreenCard,
         borderRadius: BorderRadius.circular(24),
         boxShadow: const [
           BoxShadow(
             color: AppColors.shadowColor,
-            blurRadius: 16,
-            offset: Offset(0, 6),
+            blurRadius: 14,
+            offset: Offset(0, 5),
           ),
         ],
         border: Border.all(
-          color: AppColors.softPurple.withValues(alpha: 0.15),
-          width: 1.2,
+          color: AppColors.borderGrey,
+          width: 1.0,
         ),
       ),
       child: Material(
@@ -512,8 +516,8 @@ class _PeriodCycleOverviewCardState extends State<PeriodCycleOverviewCard> {
               children: [
                 Text(
                   'Period Cycle Overview',
-                  style: GoogleFonts.outfit(
-                    fontSize: 17,
+                  style: GoogleFonts.playfairDisplay(
+                    fontSize: 19,
                     fontWeight: FontWeight.bold,
                     color: AppColors.textDark,
                   ),
@@ -528,11 +532,9 @@ class _PeriodCycleOverviewCardState extends State<PeriodCycleOverviewCard> {
                             ? 'Next (Estimate)'
                             : 'Next Period',
                         value: nextPeriodText,
-                        bgColor: AppColors.babyPink,
-                        iconColor: AppColors.rosePink,
-                        valueColor: widget.isOverdue
-                            ? AppColors.deepRose
-                            : AppColors.deepRose,
+                        bgColor: AppColors.blushPinkLight.withValues(alpha: 0.55),
+                        iconColor: AppColors.accentCoral,
+                        valueColor: AppColors.textDark,
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -541,9 +543,9 @@ class _PeriodCycleOverviewCardState extends State<PeriodCycleOverviewCard> {
                         icon: Icons.wb_sunny_rounded,
                         label: 'Fertility Window',
                         value: fertilityText,
-                        bgColor: AppColors.softLavender,
-                        iconColor: AppColors.softPurple,
-                        valueColor: AppColors.softPurple,
+                        bgColor: AppColors.accentOrange.withValues(alpha: 0.22),
+                        iconColor: AppColors.accentOrange,
+                        valueColor: AppColors.textDark,
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -552,8 +554,8 @@ class _PeriodCycleOverviewCardState extends State<PeriodCycleOverviewCard> {
                         icon: Icons.auto_awesome_rounded,
                         label: 'Ovulation',
                         value: ovulationText,
-                        bgColor: const Color(0xFFFDE8E1),
-                        iconColor: AppColors.peachCoral,
+                        bgColor: AppColors.accentOlive.withValues(alpha: 0.2),
+                        iconColor: AppColors.darkGreen,
                         valueColor: AppColors.textDark,
                       ),
                     ),
@@ -565,19 +567,12 @@ class _PeriodCycleOverviewCardState extends State<PeriodCycleOverviewCard> {
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            AppColors.softPurpleLight,
-                            AppColors.softPurple,
-                          ],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
+                        color: AppColors.accentPink,
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
                         Icons.calendar_month_rounded,
-                        color: Colors.white,
+                        color: AppColors.textDark,
                         size: 22,
                       ),
                     ),
@@ -592,7 +587,7 @@ class _PeriodCycleOverviewCardState extends State<PeriodCycleOverviewCard> {
                                 : 'Cycle Active',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.outfit(
+                            style: GoogleFonts.playfairDisplay(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
                               color: AppColors.textDark,
@@ -609,7 +604,7 @@ class _PeriodCycleOverviewCardState extends State<PeriodCycleOverviewCard> {
                             style: GoogleFonts.inter(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
-                              color: AppColors.softPurple,
+                              color: AppColors.darkGreen,
                             ),
                           ),
                         ],
@@ -620,13 +615,14 @@ class _PeriodCycleOverviewCardState extends State<PeriodCycleOverviewCard> {
                       width: 36,
                       height: 36,
                       decoration: BoxDecoration(
-                        color: AppColors.softPurple.withValues(alpha: 0.1),
+                        color: AppColors.creamWhite,
                         shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.borderGrey),
                       ),
                       child: const Icon(
                         Icons.chevron_right_rounded,
                         size: 22,
-                        color: AppColors.softPurple,
+                        color: AppColors.darkGreen,
                       ),
                     ),
                   ],
@@ -677,12 +673,13 @@ class _PeriodCycleOverviewCardState extends State<PeriodCycleOverviewCard> {
               Flexible(
                 child: Text(
                   label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
                   style: GoogleFonts.inter(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w600,
                     color: AppColors.textMedium,
+                    height: 1.15,
                   ),
                 ),
               ),

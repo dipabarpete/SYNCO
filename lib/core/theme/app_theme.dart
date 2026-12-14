@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
 
@@ -9,33 +10,33 @@ class AppTheme {
       brightness: Brightness.light,
       primaryColor: AppColors.softPurple,
       scaffoldBackgroundColor: AppColors.creamWhite,
-      colorScheme: const ColorScheme.light(
-        primary: AppColors.softPurple,
-        secondary: AppColors.blushPink,
-        surface: AppColors.pureWhite,
-        onPrimary: AppColors.pureWhite,
-        onSecondary: AppColors.textDark,
-        onSurface: AppColors.textDark,
-      ),
+        colorScheme: const ColorScheme.light(
+          primary: AppColors.accentPink,
+          secondary: AppColors.accentOrange,
+          surface: AppColors.paleGreenCard,
+          onPrimary: AppColors.textDark,
+          onSecondary: AppColors.textDark,
+          onSurface: AppColors.textDark,
+        ),
       textTheme: TextTheme(
-        displayLarge: GoogleFonts.outfit(
+        displayLarge: GoogleFonts.playfairDisplay(
           fontSize: 32,
           fontWeight: FontWeight.bold,
           color: AppColors.textDark,
         ),
-        displayMedium: GoogleFonts.outfit(
+        displayMedium: GoogleFonts.playfairDisplay(
           fontSize: 26,
           fontWeight: FontWeight.w700,
           color: AppColors.textDark,
         ),
-        headlineLarge: GoogleFonts.outfit(
+        headlineLarge: GoogleFonts.playfairDisplay(
           fontSize: 22,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
           color: AppColors.textDark,
         ),
-        headlineMedium: GoogleFonts.outfit(
+        headlineMedium: GoogleFonts.playfairDisplay(
           fontSize: 18,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
           color: AppColors.textDark,
         ),
         titleLarge: GoogleFonts.inter(
@@ -61,22 +62,53 @@ class AppTheme {
         labelLarge: GoogleFonts.inter(
           fontSize: 13,
           fontWeight: FontWeight.w600,
-          color: AppColors.softPurple,
+          color: AppColors.darkGreen,
         ),
       ),
       cardTheme: CardThemeData(
-        color: AppColors.pureWhite,
+        color: AppColors.paleGreenCard,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24.0),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppColors.creamWhite,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24.0),
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: AppColors.creamWhite,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24.0)),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(999),
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(999),
+          ),
         ),
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         elevation: 0,
         centerTitle: false,
-        titleTextStyle: GoogleFonts.outfit(
-          fontSize: 20,
+        systemOverlayStyle: const SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.dark,
+          statusBarBrightness: Brightness.light,
+        ),
+        titleTextStyle: GoogleFonts.playfairDisplay(
+          fontSize: 21,
           fontWeight: FontWeight.bold,
           color: AppColors.textDark,
         ),

@@ -9,101 +9,119 @@ class AppBarHeader extends StatelessWidget {
   final VoidCallback? onAvatarTap;
   final VoidCallback? onPartnerTap;
   final VoidCallback? onNotificationTap;
+  final bool showNotificationBadge;
 
   const AppBarHeader({
     super.key,
-    this.userName = 'Ananya',
+    this.userName = 'User',
     this.avatarUrl = '',
     this.isPartnerLinked = false,
     this.onAvatarTap,
     this.onPartnerTap,
     this.onNotificationTap,
+    this.showNotificationBadge = false,
   });
 
   @override
   Widget build(BuildContext context) {
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        // Circular Profile Avatar with Pastel Ring
-        GestureDetector(
-          onTap: onAvatarTap,
-          child: Container(
-            padding: const EdgeInsets.all(2.5),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: AppColors.primaryGradient,
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.blushPink.withValues(alpha: 0.3),
-                  blurRadius: 8,
-                  offset: const Offset(0, 3),
+        // Circular Profile Avatar (>=48px touch target)
+        Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onAvatarTap,
+            customBorder: const CircleBorder(),
+            child: Container(
+              width: 48,
+              height: 48,
+              padding: const EdgeInsets.all(2),
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: AppColors.primaryGradient,
+              ),
+              child: ClipOval(
+                child: Container(
+                  color: AppColors.creamWhite,
+                  child: avatarUrl.isNotEmpty
+                      ? Image.network(
+                          avatarUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => _buildFallbackAvatar(),
+                        )
+                      : _buildFallbackAvatar(),
                 ),
-              ],
-            ),
-            child: CircleAvatar(
-              radius: 23,
-              backgroundColor: AppColors.babyPink,
-              child: avatarUrl.isNotEmpty
-                  ? ClipOval(
-                      child: Image.network(
-                        avatarUrl,
-                        width: 46,
-                        height: 46,
-                        fit: BoxFit.cover,
-                        errorBuilder: (ctx, err, st) => _buildFallbackAvatar(),
-                      ),
-                    )
-                  : _buildFallbackAvatar(),
+              ),
             ),
           ),
         ),
-        const SizedBox(width: 14),
+        const SizedBox(width: 12),
 
         // SYNCO Brand Name
         Text(
           'SYNCO',
-          style: GoogleFonts.outfit(
-            fontSize: 22,
+          style: GoogleFonts.playfairDisplay(
+            fontSize: 20,
             fontWeight: FontWeight.bold,
             color: AppColors.textDark,
-            letterSpacing: 1.5,
+            letterSpacing: 1.4,
           ),
         ),
 
         const Spacer(),
 
-        // Right Side: Notification Icon with Badge
-        GestureDetector(
-          onTap: onNotificationTap,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(11),
-                decoration: BoxDecoration(
-                  color: AppColors.softPurple,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.notifications_none_rounded,
-                  color: Colors.white,
-                  size: 24,
+        // Compact Notification Bell
+        Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(),
+          child: InkWell(
+            onTap: onNotificationTap,
+            customBorder: const CircleBorder(),
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: Center(
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: AppColors.paleGreenCard,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.borderGrey),
+                      ),
+                      child: const Icon(
+                        Icons.notifications_none_rounded,
+                        color: AppColors.darkGreen,
+                        size: 20,
+                      ),
+                    ),
+                    if (showNotificationBadge)
+                      Positioned(
+                        right: 1,
+                        top: 1,
+                        child: Container(
+                          width: 9,
+                          height: 9,
+                          decoration: BoxDecoration(
+                            color: AppColors.accentCoral,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: AppColors.creamWhite,
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              Positioned(
-                right: 3,
-                top: 3,
-                child: Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: AppColors.rosePink,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 1.8),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ],
@@ -111,14 +129,11 @@ class AppBarHeader extends StatelessWidget {
   }
 
   Widget _buildFallbackAvatar() {
-    return Container(
-      width: 46,
-      height: 46,
-      color: AppColors.babyPink,
-      child: const Icon(
+    return const Center(
+      child: Icon(
         Icons.person_rounded,
-        color: AppColors.softPurple,
-        size: 24,
+        color: AppColors.darkGreen,
+        size: 22,
       ),
     );
   }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/synco_ui.dart';
 import '../../models/community_post.dart';
 import '../../providers/app_providers.dart';
 import 'create_post_screen.dart';
@@ -82,39 +83,31 @@ class _WhisperRoomScreenState extends ConsumerState<WhisperRoomScreen>
           p.category.toLowerCase().contains(q);
     }).toList();
 
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: Image.asset(
-            'assets/images/whisper_room_bg.jpg',
-            fit: BoxFit.cover,
-            alignment: Alignment.center,
-          ),
-        ),
-        Scaffold(
+    return SyncoFloralBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
           backgroundColor: Colors.transparent,
-          appBar: AppBar(
-            backgroundColor: Colors.transparent,
-            elevation: 0,
-            surfaceTintColor: Colors.transparent,
-            centerTitle: false,
-            titleSpacing: 16,
-            title: Text(
-              'Whisper Room',
-              style: GoogleFonts.outfit(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textDark,
-              ),
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
+          centerTitle: false,
+          titleSpacing: 16,
+          title: Text(
+            'Whisper Room',
+            style: GoogleFonts.playfairDisplay(
+              fontSize: 23,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textDark,
             ),
-            actions: [
-              // Standalone Outlined Material Notification Icon
-              IconButton(
-                icon: const Icon(
-                  Icons.notifications_outlined,
-                  color: Colors.white,
-                  size: 24,
-                ),
+          ),
+          actions: [
+            // Standalone Outlined Material Notification Icon
+            IconButton(
+              icon: const Icon(
+                Icons.notifications_outlined,
+                color: AppColors.softPurple,
+                size: 24,
+              ),
                 onPressed: _navigateToNotifications,
                 tooltip: 'Notifications',
               ),
@@ -201,17 +194,19 @@ class _WhisperRoomScreenState extends ConsumerState<WhisperRoomScreen>
             ],
           ),
           // FAB Label: "New Post"
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed: _navigateToCreatePost,
-            backgroundColor: AppColors.softPurple,
-            icon: const Icon(Icons.edit_rounded, color: Colors.white),
-            label: const Text(
-              'New Post',
-              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          floatingActionButton: Padding(
+            padding: const EdgeInsets.only(bottom: 76),
+            child: FloatingActionButton.extended(
+              onPressed: _navigateToCreatePost,
+              backgroundColor: AppColors.softPurple,
+              icon: const Icon(Icons.edit_rounded, color: Colors.white),
+              label: const Text(
+                'New Post',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              ),
             ),
           ),
         ),
-      ],
     );
   }
 
@@ -381,7 +376,44 @@ class _WhisperRoomScreenState extends ConsumerState<WhisperRoomScreen>
           ),
           const SizedBox(height: 12),
 
-          // Attached Images (if present)
+          // Single uploaded imageUrl (new posts)
+          if (post.imageUrl != null && post.imageUrl!.isNotEmpty) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: Image.network(
+                post.imageUrl!,
+                width: double.infinity,
+                height: 190,
+                fit: BoxFit.cover,
+                loadingBuilder: (context, child, loadingProgress) {
+                  if (loadingProgress == null) return child;
+                  return Container(
+                    width: double.infinity,
+                    height: 190,
+                    color: AppColors.lightGrey,
+                    alignment: Alignment.center,
+                    child: const CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppColors.accentPink,
+                    ),
+                  );
+                },
+                errorBuilder: (_, _, _) => Container(
+                  width: double.infinity,
+                  height: 120,
+                  color: AppColors.lightGrey,
+                  alignment: Alignment.center,
+                  child: const Icon(
+                    Icons.broken_image_outlined,
+                    color: AppColors.textLight,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+
+          // Attached Images (legacy posts)
           if (post.attachedImages != null && post.attachedImages!.isNotEmpty) ...[
             SizedBox(
               height: 140,
@@ -755,6 +787,19 @@ class _WhisperRoomScreenState extends ConsumerState<WhisperRoomScreen>
                 Text('Comments (${post.commentsCount})',
                     style: GoogleFonts.outfit(
                         fontSize: 18, fontWeight: FontWeight.bold)),
+                if (post.imageUrl != null && post.imageUrl!.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: Image.network(
+                      post.imageUrl!,
+                      width: double.infinity,
+                      height: 120,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 Expanded(
                   child: post.comments.isEmpty

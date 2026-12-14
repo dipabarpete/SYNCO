@@ -34,7 +34,7 @@ class HealthScoreCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(24.0),
+        borderRadius: BorderRadius.circular(28.0),
         border: Border.all(
           color: AppColors.softPurple.withValues(alpha: 0.15),
           width: 1.2,
@@ -70,11 +70,10 @@ class HealthScoreCard extends StatelessWidget {
                     const SizedBox(width: 6),
                     Text(
                       title,
-                      style: GoogleFonts.outfit(
-                        fontSize: 12.5,
+                      style: GoogleFonts.playfairDisplay(
+                        fontSize: 14,
                         fontWeight: FontWeight.w700,
                         color: AppColors.softPurple,
-                        letterSpacing: 1.1,
                       ),
                     ),
                     const SizedBox(width: 5),

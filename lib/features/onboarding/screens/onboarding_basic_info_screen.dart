@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/synco_ui.dart';
 import '../providers/onboarding_provider.dart';
 import '../widgets/onboarding_screen_layout.dart';
 import 'onboarding_pcos_screen.dart';
@@ -113,34 +114,9 @@ class _OnboardingBasicInfoScreenState
       onBackTap: () => Navigator.pop(context),
       onSkipTap: _onSkipPressed,
       onSkipAllTap: () => handleSkipAllOnboarding(context, ref),
-      bottomButton: SizedBox(
-        width: double.infinity,
-        height: 54,
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            gradient: isEnabled ? AppColors.primaryGradient : null,
-            color: isEnabled ? null : AppColors.softLavender,
-          ),
-          child: ElevatedButton(
-            onPressed: isEnabled ? _onContinuePressed : null,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.transparent,
-              shadowColor: Colors.transparent,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-            ),
-            child: Text(
-              'Continue',
-              style: GoogleFonts.inter(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: isEnabled ? Colors.white : AppColors.textLight,
-              ),
-            ),
-          ),
-        ),
+      bottomButton: SyncoPillButton(
+        label: 'Continue',
+        onPressed: isEnabled ? _onContinuePressed : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -148,21 +124,20 @@ class _OnboardingBasicInfoScreenState
           const SizedBox(height: 8),
           Text(
             'Basic Information',
-            style: GoogleFonts.inter(
-              fontSize: 13,
+            style: GoogleFonts.playfairDisplay(
+              fontSize: 14,
               fontWeight: FontWeight.w600,
               color: AppColors.softPurple,
-              letterSpacing: 0.5,
             ),
           ),
           const SizedBox(height: 6),
           Text(
             'Tell us a little about yourself',
-            style: GoogleFonts.outfit(
+            style: GoogleFonts.playfairDisplay(
               fontSize: 26,
               fontWeight: FontWeight.bold,
               color: AppColors.textDark,
-              letterSpacing: -0.5,
+              letterSpacing: -0.3,
             ),
           ),
           const SizedBox(height: 8),

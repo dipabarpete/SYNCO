@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 import '../../../core/backend.dart';
 import '../../../models/community_post.dart';
@@ -77,14 +78,41 @@ class WhisperService {
     }
   }
 
-  /// Create a new post
-  Future<CommunityPost?> createPost(CommunityPost post) async {
+  /// Uploads a compressed, EXIF-stripped JPEG image for a Whisper Room post
+  /// to Firebase Storage under `whisper_posts/{uid}/{postId}.jpg`.
+  Future<String> uploadPostImage(Uint8List jpegBytes, String postId) async {
+    final user = _auth?.currentUser;
+    if (user == null) {
+      throw StateError('Please sign in to upload an image.');
+    }
+    final ref = FirebaseStorage.instance
+        .ref('whisper_posts/${user.uid}/$postId.jpg');
+    await ref.putData(
+      jpegBytes,
+      SettableMetadata(contentType: 'image/jpeg'),
+    );
+    return await ref.getDownloadURL();
+  }
+
+  /// Create a new post (with optional compressed image upload)
+  Future<CommunityPost?> createPost(
+    CommunityPost post, {
+    Uint8List? imageBytes,
+  }) async {
     final firestore = _firestore;
     final user = _auth?.currentUser;
     if (firestore == null || user == null) return null;
     try {
       final docRef = firestore.collection('whisper_posts').doc();
-      final postWithId = post.copyWith(id: docRef.id, authorId: user.uid);
+      String? uploadedImageUrl = post.imageUrl;
+      if (imageBytes != null) {
+        uploadedImageUrl = await uploadPostImage(imageBytes, docRef.id);
+      }
+      final postWithId = post.copyWith(
+        id: docRef.id,
+        authorId: user.uid,
+        imageUrl: uploadedImageUrl,
+      );
       await docRef.set(postWithId.toMap());
       return postWithId;
     } catch (e) {

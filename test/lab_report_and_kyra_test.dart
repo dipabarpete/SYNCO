@@ -274,8 +274,80 @@ void main() {
       );
 
       expect(capturedHeader, 'unit_test_key');
-      expect(capturedUrl, contains('gemini-3.8-flash:generateContent'));
+      expect(capturedUrl, contains('gemini-3.5-flash-lite:generateContent'));
       expect(reply, KyraApiService.offTopicRefusalMessage);
+    });
+
+    test('GeminiService caches repeated requests and does not retry on 429', () async {
+      int callCount = 0;
+      final cachedClient = MockClient((request) async {
+        callCount++;
+        return http.Response(
+          jsonEncode({
+            'candidates': [
+              {
+                'content': {
+                  'parts': [
+                    {'text': 'Cached response'},
+                  ],
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      });
+
+      final service = GeminiService(
+        client: cachedClient,
+        apiKeyOverride: 'AQ.test_key',
+      );
+      final r1 = await service.generateContent(prompt: 'Same prompt');
+      final r2 = await service.generateContent(prompt: 'Same prompt');
+      expect(r1, 'Cached response');
+      expect(r2, 'Cached response');
+      expect(callCount, 1);
+
+      int rateLimitCalls = 0;
+      final rateLimitClient = MockClient((request) async {
+        rateLimitCalls++;
+        return http.Response('Too Many Requests', 429);
+      });
+      final limitedService = GeminiService(
+        client: rateLimitClient,
+        apiKeyOverride: 'AQ.test_key',
+      );
+      await expectLater(
+        () => limitedService.generateContent(prompt: 'Rate limit test'),
+        throwsA(
+          isA<GeminiApiException>().having((e) => e.statusCode, 'statusCode', 429),
+        ),
+      );
+      expect(rateLimitCalls, 1);
+    });
+
+    test('GeminiService streamContent streams SSE chunks as they arrive', () async {
+      final sseBody = [
+        'data: ${jsonEncode({'candidates': [{'content': {'parts': [{'text': 'Hello '}]}}]})}',
+        'data: ${jsonEncode({'candidates': [{'content': {'parts': [{'text': 'world!'}]}}]})}',
+        'data: [DONE]',
+      ].join('\n');
+
+      final sseClient = MockClient.streaming((request, bodyStream) async {
+        expect(request.url.toString(), contains('gemini-3.5-flash-lite:streamGenerateContent?alt=sse'));
+        expect(request.headers['x-goog-api-key'], 'AQ.stream_key');
+        return http.StreamedResponse(
+          Stream.value(utf8.encode(sseBody)),
+          200,
+        );
+      });
+
+      final service = GeminiService(
+        client: sseClient,
+        apiKeyOverride: 'AQ.stream_key',
+      );
+      final chunks = await service.streamContent(prompt: 'Stream test').toList();
+      expect(chunks, ['Hello ', 'world!']);
     });
   });
 }

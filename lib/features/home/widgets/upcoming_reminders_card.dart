@@ -45,7 +45,7 @@ class UpcomingRemindersCard extends ConsumerWidget {
           'device settings so we can remind you about your scheduled '
           'health reminders.',
         ),
-        backgroundColor: AppColors.softPurple,
+        backgroundColor: AppColors.accentPink,
         duration: const Duration(seconds: 5),
         behavior: SnackBarBehavior.floating,
       ),
@@ -59,11 +59,11 @@ class UpcomingRemindersCard extends ConsumerWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(26),
+        color: AppColors.paleGreenCard,
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: AppColors.softLavender,
-          width: 1.2,
+          color: AppColors.borderGrey,
+          width: 1.0,
         ),
         boxShadow: const [
           BoxShadow(
@@ -80,26 +80,26 @@ class UpcomingRemindersCard extends ConsumerWidget {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(7),
-                decoration: BoxDecoration(
-                  color: AppColors.softPurple.withValues(alpha: 0.12),
+                padding: const EdgeInsets.all(8),
+                decoration: const BoxDecoration(
+                  color: AppColors.babyPink,
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
                   Icons.alarm_rounded,
                   size: 16,
-                  color: AppColors.softPurple,
+                  color: AppColors.accentPink,
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   'Upcoming Reminders',
                   overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.outfit(
+                  style: GoogleFonts.playfairDisplay(
                     fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textDark,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.darkGreen,
                   ),
                 ),
               ),
@@ -145,7 +145,7 @@ class UpcomingRemindersCard extends ConsumerWidget {
             ),
           const SizedBox(height: 8),
 
-          // 3. Full-Width Add Reminder Button
+          // 3. Full-Width Add Reminder Pill Button
           SizedBox(
             width: double.infinity,
             height: 48,
@@ -153,19 +153,19 @@ class UpcomingRemindersCard extends ConsumerWidget {
               color: Colors.transparent,
               child: InkWell(
                 onTap: () => _openReminderForm(context, ref),
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(999),
                 child: Container(
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFF0F5),
-                    borderRadius: BorderRadius.circular(18),
+                    color: AppColors.babyPink,
+                    borderRadius: BorderRadius.circular(999),
                     border: Border.all(
-                      color: const Color(0xFFFFD1DC),
-                      width: 1.2,
+                      color: AppColors.accentPink.withValues(alpha: 0.6),
+                      width: 1.1,
                     ),
                     boxShadow: const [
                       BoxShadow(
-                        color: Color(0x0A000000),
-                        blurRadius: 6,
+                        color: AppColors.shadowColor,
+                        blurRadius: 8,
                         offset: Offset(0, 2),
                       ),
                     ],
@@ -176,15 +176,15 @@ class UpcomingRemindersCard extends ConsumerWidget {
                       const Icon(
                         Icons.add_rounded,
                         size: 20,
-                        color: AppColors.softPurple,
+                        color: AppColors.textDark,
                       ),
                       const SizedBox(width: 6),
                       Text(
                         'Add Reminder',
-                        style: GoogleFonts.outfit(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.softPurple,
+                        style: GoogleFonts.inter(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textDark,
                         ),
                       ),
                     ],

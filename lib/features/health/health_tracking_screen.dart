@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/synco_ui.dart';
+import '../home/providers/dashboard_provider.dart';
 import 'models/ai_insight.dart';
 import 'models/health_entries.dart';
 import 'providers/health_data_provider.dart';
@@ -103,6 +107,7 @@ class _HealthTrackingScreenState extends ConsumerState<HealthTrackingScreen> {
   @override
   Widget build(BuildContext context) {
     final data = ref.watch(healthDataProvider);
+    final cycle = ref.watch(cycleProvider);
     final weeklyInsights = ref.watch(aiWeeklyInsightsProvider);
     final monthlyInsights = ref.watch(aiMonthlyInsightsProvider);
     final insights =
@@ -112,71 +117,122 @@ class _HealthTrackingScreenState extends ConsumerState<HealthTrackingScreen> {
     final dataDays =
         HealthAnalytics.dataDaysLastDays(data.allEntries, now, days: 30);
 
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: Image.asset(
-            'assets/images/whisper_room_bg.jpg',
-            fit: BoxFit.cover,
-            alignment: Alignment.center,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark.copyWith(
+        statusBarColor: Colors.transparent,
+      ),
+      child: SyncoFloralBackground(
+        customFlowers: const [
+          SyncoFlowerPlacement(
+            assetPath: 'assets/flowers/Hand-Drawn Pink Crayon Flower.png',
+            top: 52,
+            right: -24,
+            size: 82,
+            opacity: 0.6,
           ),
-        ),
-        Scaffold(
+        ],
+        child: Scaffold(
           backgroundColor: Colors.transparent,
-          appBar: AppBar(
-            title: Row(
+          body: SafeArea(
+            bottom: false,
+            child: Column(
               children: [
-                const Icon(Icons.favorite_rounded, color: AppColors.rosePink),
-                const SizedBox(width: 8),
-                Text(
-                  'Health',
-                  style: GoogleFonts.outfit(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textDark,
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton.icon(
-                onPressed: _openHistory,
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.softPurple,
-                ),
-                icon: const Icon(Icons.history_rounded, size: 18),
-                label: Text(
-                  'History',
-                  style: GoogleFonts.inter(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
-            ],
-          ),
-          body: data.isLoading && data.allEntries.isEmpty
-              ? const Center(
-                  child: CircularProgressIndicator(color: AppColors.softPurple),
-                )
-              : RefreshIndicator(
-                  onRefresh: _refresh,
-                  color: AppColors.softPurple,
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                // Editorial Health Header
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 16, 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      // -----------------------------------------------------------------
-                      // 2. TODAY SUMMARY
-                      // -----------------------------------------------------------------
-                      TodaySummaryCard(snapshot: today),
-                      const SizedBox(height: 22),
-    
-                      // -----------------------------------------------------------------
-                      // 3. KYRA AI PATTERN DETECTION (banner, filter, insight cards)
-                      // -----------------------------------------------------------------
-                      AiHeroBanner(patternCount: insights.length),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Health',
+                              style: GoogleFonts.playfairDisplay(
+                                fontSize: 28,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.darkGreen,
+                                height: 1.1,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              'Gentle daily tracking for your cycle & wellbeing.',
+                              style: GoogleFonts.inter(
+                                fontSize: 12.5,
+                                color: AppColors.textMedium,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Material(
+                        color: AppColors.pureWhite.withValues(alpha: 0.9),
+                        borderRadius: BorderRadius.circular(999),
+                        child: InkWell(
+                          onTap: _openHistory,
+                          borderRadius: BorderRadius.circular(999),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: AppColors.borderGrey),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.history_rounded,
+                                  size: 16,
+                                  color: AppColors.darkGreen,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  'History',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.darkGreen,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                Expanded(
+                  child: data.isLoading && data.allEntries.isEmpty
+                      ? const Center(
+                          child: CircularProgressIndicator(
+                            color: AppColors.accentPink,
+                          ),
+                        )
+                      : RefreshIndicator(
+                          onRefresh: _refresh,
+                          color: AppColors.accentPink,
+                          child: ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                            children: [
+                              // 1. CYCLE INFORMATION CARD
+                              _CycleOverviewSection(cycle: cycle),
+                              const SizedBox(height: 18),
+
+                              // 2. TODAY SUMMARY
+                              TodaySummaryCard(snapshot: today),
+                              const SizedBox(height: 22),
+
+                              // 3. KYRA AI PATTERN DETECTION
+                              AiHeroBanner(patternCount: insights.length),
                       const SizedBox(height: 12),
                       _PatternRangeSelector(
                         range: _range,
@@ -207,14 +263,14 @@ class _HealthTrackingScreenState extends ConsumerState<HealthTrackingScreen> {
                               icon: const Icon(
                                 Icons.view_list_rounded,
                                 size: 17,
-                                color: AppColors.softPurple,
+                                color: AppColors.darkGreen,
                               ),
                               label: Text(
                                 'View all insights (${insights.length})',
                                 style: GoogleFonts.inter(
                                   fontSize: 13,
                                   fontWeight: FontWeight.bold,
-                                  color: AppColors.softPurple,
+                                  color: AppColors.darkGreen,
                                 ),
                               ),
                             ),
@@ -239,11 +295,16 @@ class _HealthTrackingScreenState extends ConsumerState<HealthTrackingScreen> {
                       // 5. PRIVACY NOTE
                       // -----------------------------------------------------------------
                       _buildPrivacyNote(),
+                      const SizedBox(height: 90),
                     ],
                   ),
                 ),
+                ),
+              ],
+            ),
+          ),
         ),
-      ],
+      ),
     );
   }
 
@@ -478,8 +539,8 @@ class _PatternRangeSelector extends StatelessWidget {
             gradient: selected
                 ? const LinearGradient(
                     colors: [
-                      AppColors.softPurple,
-                      AppColors.softPurpleLight,
+                      AppColors.babyPink,
+                      AppColors.blushPinkLight,
                     ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -493,19 +554,192 @@ class _PatternRangeSelector extends StatelessWidget {
               Icon(
                 icon,
                 size: 15,
-                color: selected ? Colors.white : AppColors.textMedium,
+                color: selected ? AppColors.textDark : AppColors.textMedium,
               ),
               const SizedBox(width: 5),
               Text(
                 label,
-                style: GoogleFonts.outfit(
+                style: GoogleFonts.inter(
                   fontSize: 12.5,
-                  fontWeight: FontWeight.bold,
-                  color: selected ? Colors.white : AppColors.textMedium,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? AppColors.textDark : AppColors.textMedium,
                 ),
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CycleOverviewSection extends StatelessWidget {
+  final CycleState cycle;
+
+  const _CycleOverviewSection({required this.cycle});
+
+  @override
+  Widget build(BuildContext context) {
+    final nextText = cycle.isOverdue
+        ? '${cycle.overdueDays}d overdue'
+        : cycle.predictedNextPeriod != null
+            ? DateFormat('MMM d').format(cycle.predictedNextPeriod!)
+            : (cycle.estimatedRangeStart != null &&
+                    cycle.estimatedRangeEnd != null)
+                ? '${DateFormat('MMM d').format(cycle.estimatedRangeStart!)} - ${DateFormat('MMM d').format(cycle.estimatedRangeEnd!)}'
+                : 'Needs more logs';
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFFFDF0F4), Color(0xFFF3EEFA)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: AppColors.blushPinkLight.withValues(alpha: 0.7),
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.shadowColor,
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(7),
+                decoration: const BoxDecoration(
+                  color: AppColors.pureWhite,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.water_drop_rounded,
+                  size: 16,
+                  color: AppColors.accentPink,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Cycle Overview',
+                  style: GoogleFonts.playfairDisplay(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.darkGreen,
+                  ),
+                ),
+              ),
+              if (cycle.hasHistory && cycle.currentPhase.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.pureWhite.withValues(alpha: 0.9),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    cycle.currentPhase,
+                    style: GoogleFonts.inter(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.accentPink,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          if (!cycle.hasHistory)
+            Text(
+              'Log your period on the Home screen to see your cycle day, regularity, and next period estimate here.',
+              style: GoogleFonts.inter(
+                fontSize: 12.5,
+                height: 1.4,
+                color: AppColors.textMedium,
+              ),
+            )
+          else
+            Row(
+              children: [
+                _CycleMetricChip(
+                  label: 'Current Day',
+                  value: cycle.currentDay > 0 ? 'Day ${cycle.currentDay}' : '--',
+                ),
+                const SizedBox(width: 8),
+                _CycleMetricChip(
+                  label: 'Cycle Length',
+                  value: cycle.isCycleLengthKnown && cycle.totalDays > 0
+                      ? '${cycle.totalDays} days'
+                      : '--',
+                ),
+                const SizedBox(width: 8),
+                _CycleMetricChip(
+                  label: cycle.isRegular ? 'Next Period' : 'Est. Window',
+                  value: nextText,
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CycleMetricChip extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _CycleMetricChip({
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppColors.pureWhite.withValues(alpha: 0.88),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: AppColors.borderGrey.withValues(alpha: 0.7),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.inter(
+                fontSize: 10.5,
+                color: AppColors.textMedium,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.inter(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textDark,
+              ),
+            ),
+          ],
         ),
       ),
     );

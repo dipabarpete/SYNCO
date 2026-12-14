@@ -1,12 +1,33 @@
-import 'dart:io';
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/synco_ui.dart';
 import '../../models/community_post.dart';
 import '../../providers/app_providers.dart';
+
+Uint8List _compressAndStripExif(Uint8List rawBytes) {
+  final decoded = img.decodeImage(rawBytes);
+  if (decoded == null) {
+    throw const FormatException('Could not decode the selected image.');
+  }
+  final oriented = img.bakeOrientation(decoded);
+  const maxDimension = 1280;
+  final img.Image resized;
+  if (oriented.width > maxDimension || oriented.height > maxDimension) {
+    resized = oriented.width >= oriented.height
+        ? img.copyResize(oriented, width: maxDimension)
+        : img.copyResize(oriented, height: maxDimension);
+  } else {
+    resized = oriented;
+  }
+  // Fresh JPEG encoding strips all EXIF, GPS location, and camera metadata.
+  return Uint8List.fromList(img.encodeJpg(resized, quality: 78));
+}
 
 class CreatePostScreen extends ConsumerStatefulWidget {
   const CreatePostScreen({super.key});
@@ -19,9 +40,13 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _contentController = TextEditingController();
   final TextEditingController _pollQuestionController = TextEditingController();
+  final ImagePicker _imagePicker = ImagePicker();
 
-  bool _isAnonymous = false; // Default OFF as requested
+  bool _isAnonymous = false;
   String _selectedCategory = 'PCOS/PCOD Support';
+  bool _isProcessingImage = false;
+  bool _isSubmitting = false;
+  Uint8List? _compressedImageBytes;
 
   final List<String> _categories = [
     'PCOS/PCOD Support',
@@ -32,10 +57,14 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
     'General',
   ];
 
-  // Image Attachment state
-  String? _selectedImagePath;
-
-  final ImagePicker _imagePicker = ImagePicker();
+  static const List<Color> _pastelChipColors = [
+    Color(0xFFFDF0F4),
+    Color(0xFFFFF4E8),
+    Color(0xFFF3F7EC),
+    Color(0xFFF5EFFA),
+    Color(0xFFFFEFF2),
+    Color(0xFFF3EFE8),
+  ];
 
   // Poll state
   bool _showPollSection = false;
@@ -55,19 +84,138 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
     super.dispose();
   }
 
-  Future<void> _pickImage() async {
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Image attachments are currently disabled.'),
+  Future<void> _showImageSourceSheet() async {
+    if (_isSubmitting || _isProcessingImage) return;
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: AppColors.creamWhite,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.borderGrey,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Add a photo',
+                style: GoogleFonts.playfairDisplay(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.darkGreen,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Location and camera EXIF data are removed automatically.',
+                style: GoogleFonts.inter(
+                  fontSize: 12.5,
+                  color: AppColors.textMedium,
+                ),
+              ),
+              const SizedBox(height: 16),
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                tileColor: AppColors.pureWhite,
+                leading: const Icon(
+                  Icons.photo_library_outlined,
+                  color: AppColors.accentPink,
+                ),
+                title: Text(
+                  'Choose from Gallery',
+                  style: GoogleFonts.inter(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textDark,
+                  ),
+                ),
+                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+              ),
+              const SizedBox(height: 10),
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                tileColor: AppColors.pureWhite,
+                leading: const Icon(
+                  Icons.camera_alt_outlined,
+                  color: AppColors.darkGreen,
+                ),
+                title: Text(
+                  'Take a Photo',
+                  style: GoogleFonts.inter(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textDark,
+                  ),
+                ),
+                onTap: () => Navigator.pop(ctx, ImageSource.camera),
+              ),
+            ],
+          ),
         ),
+      ),
+    );
+
+    if (source != null) {
+      await _pickAndPrepareImage(source);
+    }
+  }
+
+  Future<void> _pickAndPrepareImage(ImageSource source) async {
+    setState(() => _isProcessingImage = true);
+    try {
+      final picked = await _imagePicker.pickImage(
+        source: source,
+        maxWidth: 1600,
+        maxHeight: 1600,
       );
+      if (picked == null) {
+        if (mounted) setState(() => _isProcessingImage = false);
+        return;
+      }
+
+      final rawBytes = await picked.readAsBytes();
+      final strippedBytes = await compute(_compressAndStripExif, rawBytes);
+
+      if (strippedBytes.lengthInBytes > 5 * 1024 * 1024) {
+        if (!mounted) return;
+        setState(() => _isProcessingImage = false);
+        _showError('Please choose a smaller image (under 5 MB).');
+        return;
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _compressedImageBytes = strippedBytes;
+        _isProcessingImage = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isProcessingImage = false);
+      _showError('Could not prepare that image. Please try another photo.');
     }
   }
 
   void _removeSelectedImage() {
+    if (_isSubmitting) return;
     setState(() {
-      _selectedImagePath = null;
+      _compressedImageBytes = null;
     });
   }
 
@@ -75,13 +223,13 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
     if (_pollOptionControllers.length < 6) {
       setState(() {
         _pollOptionControllers.add(
-          TextEditingController(text: 'Option ${_pollOptionControllers.length + 1}'),
+          TextEditingController(
+            text: 'Option ${_pollOptionControllers.length + 1}',
+          ),
         );
       });
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Maximum 6 options allowed per poll')),
-      );
+      _showError('Maximum 6 options allowed per poll.');
     }
   }
 
@@ -92,519 +240,591 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
         removed.dispose();
       });
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Minimum 2 poll options required')),
-      );
+      _showError('Minimum 2 poll options required.');
     }
   }
 
-  Future<void> _publishPost() async {
-    if (_titleController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a post title')),
+  void _showError(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: AppColors.accentCoral,
+        ),
       );
+  }
+
+  Future<void> _publishPost() async {
+    if (_isSubmitting || _isProcessingImage) return;
+
+    if (_titleController.text.trim().isEmpty) {
+      _showError('Please enter a post title.');
       return;
     }
     if (_contentController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter your post content')),
-      );
+      _showError('Please share what is on your mind.');
       return;
     }
 
-    // Prepare poll options if poll created
     List<PollOption>? pollOptions;
-    if (_showPollSection && _pollOptionControllers.every((c) => c.text.isNotEmpty)) {
-      pollOptions = _pollOptionControllers.asMap().entries.map((entry) {
+    if (_showPollSection) {
+      final validOptions = _pollOptionControllers
+          .map((c) => c.text.trim())
+          .where((t) => t.isNotEmpty)
+          .toList();
+      if (validOptions.length < 2) {
+        _showError('Please enter at least 2 poll options.');
+        return;
+      }
+      pollOptions = validOptions.asMap().entries.map((entry) {
         return PollOption(
           id: 'opt_${entry.key}',
-          text: entry.value.text.trim(),
+          text: entry.value,
           votes: 0,
         );
       }).toList();
     }
 
-    final userProfile = ref.read(effectiveUserProfileProvider);
+    setState(() => _isSubmitting = true);
 
-    final newPost = CommunityPost(
-      id: '', // Will be generated by Firestore
-      authorId: userProfile.id,
-      authorName: _isAnonymous ? 'Anonymous' : userProfile.username,
-      authorAvatar: _isAnonymous ? '' : userProfile.avatarUrl,
-      isAnonymous: _isAnonymous,
-      isMine: true,
-      category: _selectedCategory,
-      title: _titleController.text.trim(),
-      content: _contentController.text.trim(),
-      createdAt: DateTime.now(),
-      likesCount: 0,
-      commentsCount: 0,
-      pollOptions: pollOptions,
-      attachedImages: _selectedImagePath != null ? [_selectedImagePath!] : null,
-    );
-
-    final published =
-        await ref.read(whisperRoomProvider.notifier).addPost(newPost);
-
-    if (!mounted) return;
-
-    if (published) {
-      Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Your post is live in Whisper Room! 💖')),
+    try {
+      final userProfile = ref.read(effectiveUserProfileProvider);
+      final newPost = CommunityPost(
+        id: '',
+        authorId: userProfile.id,
+        authorName: _isAnonymous ? 'Anonymous' : userProfile.username,
+        authorAvatar: _isAnonymous ? '' : userProfile.avatarUrl,
+        isAnonymous: _isAnonymous,
+        isMine: true,
+        category: _selectedCategory,
+        title: _titleController.text.trim(),
+        content: _contentController.text.trim(),
+        createdAt: DateTime.now(),
+        likesCount: 0,
+        commentsCount: 0,
+        pollOptions: pollOptions,
       );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not publish your post. Please check your connection and try again.'),
-        ),
-      );
+
+      final published = await ref
+          .read(whisperRoomProvider.notifier)
+          .addPost(newPost, imageBytes: _compressedImageBytes);
+
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+
+      if (published) {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Your post is live in Whisper Room! 💖'),
+            ),
+          );
+      } else {
+        _showError(
+          'Could not publish your post. Please check your connection and try again.',
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      _showError('Failed to publish post. Please try again.');
     }
+  }
+
+  InputDecoration _roundedInputDecoration({
+    required String hintText,
+  }) {
+    return InputDecoration(
+      hintText: hintText,
+      hintStyle: GoogleFonts.inter(
+        fontSize: 13.5,
+        color: AppColors.textLight,
+      ),
+      filled: true,
+      fillColor: AppColors.pureWhite.withValues(alpha: 0.96),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(20),
+        borderSide: const BorderSide(color: AppColors.borderGrey),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(20),
+        borderSide: const BorderSide(color: AppColors.borderGrey),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(20),
+        borderSide: const BorderSide(
+          color: AppColors.accentPink,
+          width: 1.8,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFFAF8F5),
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textDark),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          'Create a Post',
-          style: GoogleFonts.outfit(fontSize: 20, fontWeight: FontWeight.bold),
-        ),
-        elevation: 0,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark.copyWith(
+        statusBarColor: Colors.transparent,
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(18.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 1. ANONYMOUS TOGGLE & IDENTITY PREVIEW
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: Theme.of(context).cardColor,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: AppColors.borderGrey.withValues(alpha: 0.5),
-                ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
+      child: Scaffold(
+        backgroundColor: AppColors.creamWhite,
+        resizeToAvoidBottomInset: true,
+        body: SyncoFloralBackground(
+          customFlowers: const [
+            SyncoFlowerPlacement(
+              assetPath: 'assets/flowers/Hand-Drawn Pink Crayon Flower.png',
+              top: 54,
+              right: -24,
+              size: 82,
+              opacity: 0.55,
+            ),
+          ],
+          child: SafeArea(
+            child: Column(
+              children: [
+                // Clean App Bar with Back Button + Serif Heading
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                  child: Row(
                     children: [
-                      CircleAvatar(
-                        radius: 16,
-                        backgroundColor: _isAnonymous
-                            ? AppColors.babyPink
-                            : AppColors.softLavender,
-                        child: Text(
-                          _isAnonymous ? '🌸' : '👑',
-                          style: const TextStyle(fontSize: 14),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Post Anonymously',
-                            style: GoogleFonts.inter(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
+                      Material(
+                        color: AppColors.pureWhite.withValues(alpha: 0.92),
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: _isSubmitting
+                              ? null
+                              : () => Navigator.of(context).pop(),
+                          child: const SizedBox(
+                            width: 44,
+                            height: 44,
+                            child: Icon(
+                              Icons.arrow_back_ios_new_rounded,
+                              size: 18,
                               color: AppColors.textDark,
                             ),
                           ),
-                          Text(
-                            _isAnonymous
-                                ? 'Posting as Anonymous Girl'
-                                : 'Posting as ${ref.watch(effectiveUserProfileProvider).username}',
-                            style: GoogleFonts.inter(
-                              fontSize: 11,
-                              color: AppColors.textMedium,
-                            ),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Text(
+                          'Share a Whisper',
+                          style: GoogleFonts.playfairDisplay(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.darkGreen,
                           ),
-                        ],
+                        ),
                       ),
                     ],
                   ),
-                  Switch(
-                    value: _isAnonymous,
-                    onChanged: (val) {
-                      setState(() {
-                        _isAnonymous = val;
-                      });
-                    },
-                    activeThumbColor: Colors.white,
-                    activeTrackColor: AppColors.softPurple,
-                    inactiveThumbColor: AppColors.textLight,
-                    inactiveTrackColor: AppColors.lightGrey,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
+                ),
 
-            // 2. TITLE FIELD
-            Text(
-              'Title',
-              style: GoogleFonts.inter(
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textDark,
-              ),
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              controller: _titleController,
-              decoration: InputDecoration(
-                hintText: 'e.g. Need advice about PCOS, Is this normal?',
-                hintStyle: GoogleFonts.inter(fontSize: 13, color: AppColors.textLight),
-                filled: true,
-                fillColor: Theme.of(context).cardColor,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  borderSide:
-                      BorderSide(color: AppColors.borderGrey.withValues(alpha: 0.5)),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  borderSide:
-                      BorderSide(color: AppColors.borderGrey.withValues(alpha: 0.5)),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  borderSide: const BorderSide(color: AppColors.softPurple),
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
-
-            // 3. CATEGORY SELECTION
-            Text(
-              'Select Category',
-              style: GoogleFonts.inter(
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textDark,
-              ),
-            ),
-            const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: _categories.map((cat) {
-                  final isSelected = _selectedCategory == cat;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8.0),
-                    child: ChoiceChip(
-                      selected: isSelected,
-                      label: Text(cat),
-                      labelStyle: GoogleFonts.inter(
-                        fontSize: 12,
-                        fontWeight:
-                            isSelected ? FontWeight.bold : FontWeight.w500,
-                        color: isSelected ? Colors.white : AppColors.textDark,
-                      ),
-                      selectedColor: AppColors.softPurple,
-                      backgroundColor: Theme.of(context).cardColor,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        side: BorderSide(
-                          color: isSelected
-                              ? AppColors.softPurple
-                              : AppColors.borderGrey.withValues(alpha: 0.6),
+                // Scrollable Form Body
+                Expanded(
+                  child: SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // 1. ANONYMOUS TOGGLE CARD
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.pureWhite.withValues(alpha: 0.95),
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(color: AppColors.borderGrey),
+                          ),
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 18,
+                                backgroundColor: _isAnonymous
+                                    ? AppColors.babyPink
+                                    : AppColors.paleGreenCard,
+                                child: Text(
+                                  _isAnonymous ? '🌸' : '✨',
+                                  style: const TextStyle(fontSize: 15),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Post Anonymously',
+                                      style: GoogleFonts.inter(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.textDark,
+                                      ),
+                                    ),
+                                    Text(
+                                      _isAnonymous
+                                          ? 'Posting as Anonymous'
+                                          : 'Posting as ${ref.watch(effectiveUserProfileProvider).username}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.inter(
+                                        fontSize: 11.5,
+                                        color: AppColors.textMedium,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Switch(
+                                value: _isAnonymous,
+                                onChanged: _isSubmitting
+                                    ? null
+                                    : (val) =>
+                                        setState(() => _isAnonymous = val),
+                                activeThumbColor: Colors.white,
+                                activeTrackColor: AppColors.accentPink,
+                                inactiveThumbColor: AppColors.textLight,
+                                inactiveTrackColor: AppColors.lightGrey,
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      onSelected: (val) {
-                        setState(() {
-                          _selectedCategory = cat;
-                        });
-                      },
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-            const SizedBox(height: 18),
+                        const SizedBox(height: 18),
 
-            // 4. CONTENT FIELD
-            Text(
-              'Content',
-              style: GoogleFonts.inter(
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textDark,
-              ),
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              controller: _contentController,
-              maxLines: 5,
-              decoration: InputDecoration(
-                hintText:
-                    'What\'s on your mind?\nShare your thoughts, ask questions, or support others...',
-                hintStyle: GoogleFonts.inter(fontSize: 13, color: AppColors.textLight),
-                filled: true,
-                fillColor: Theme.of(context).cardColor,
-                contentPadding: const EdgeInsets.all(16),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  borderSide:
-                      BorderSide(color: AppColors.borderGrey.withValues(alpha: 0.5)),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  borderSide:
-                      BorderSide(color: AppColors.borderGrey.withValues(alpha: 0.5)),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  borderSide: const BorderSide(color: AppColors.softPurple),
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
+                        // 2. TITLE FIELD
+                        Text(
+                          'Title',
+                          style: GoogleFonts.inter(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textDark,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: _titleController,
+                          enabled: !_isSubmitting,
+                          textCapitalization: TextCapitalization.sentences,
+                          decoration: _roundedInputDecoration(
+                            hintText:
+                                'e.g. Gentle tips for bloating, Is this normal?',
+                          ),
+                        ),
+                        const SizedBox(height: 18),
 
-            // 5. ATTACHMENT ACTION BUTTONS (Add Image & Create Poll)
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _pickImage,
-                    icon: const Text('📷'),
-                    label: Text(
-                      'Add Image',
-                      style: GoogleFonts.inter(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.softPurple,
-                      ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      side: const BorderSide(color: AppColors.softPurple, width: 1.2),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
+                        // 3. PASTEL CATEGORY CHIPS
+                        Text(
+                          'Topic',
+                          style: GoogleFonts.inter(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textDark,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children:
+                              List.generate(_categories.length, (index) {
+                            final cat = _categories[index];
+                            final isSelected = _selectedCategory == cat;
+                            final pastelBg = _pastelChipColors[
+                                index % _pastelChipColors.length];
+                            return GestureDetector(
+                              onTap: _isSubmitting
+                                  ? null
+                                  : () =>
+                                      setState(() => _selectedCategory = cat),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 160),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 13,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? AppColors.babyPink
+                                      : pastelBg,
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? AppColors.accentPink
+                                        : AppColors.borderGrey,
+                                    width: isSelected ? 1.5 : 1.0,
+                                  ),
+                                ),
+                                child: Text(
+                                  cat,
+                                  style: GoogleFonts.inter(
+                                    fontSize: 12,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: AppColors.textDark,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }),
+                        ),
+                        const SizedBox(height: 18),
+
+                        // 4. THOUGHTS / CONTENT BOX
+                        Text(
+                          'Your thoughts',
+                          style: GoogleFonts.inter(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textDark,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: _contentController,
+                          enabled: !_isSubmitting,
+                          maxLines: 5,
+                          minLines: 4,
+                          textCapitalization: TextCapitalization.sentences,
+                          decoration: _roundedInputDecoration(
+                            hintText:
+                                'What’s on your mind? You’re in a safe, supportive space...',
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+
+                        // 5. PHOTO ATTACHMENT (ADD PHOTO + PREVIEW)
+                        if (_compressedImageBytes != null) ...[
+                          Stack(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(22),
+                                child: Image.memory(
+                                  _compressedImageBytes!,
+                                  width: double.infinity,
+                                  height: 200,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                              Positioned(
+                                top: 10,
+                                right: 10,
+                                child: Material(
+                                  color: AppColors.textDark
+                                      .withValues(alpha: 0.72),
+                                  shape: const CircleBorder(),
+                                  child: InkWell(
+                                    customBorder: const CircleBorder(),
+                                    onTap: _removeSelectedImage,
+                                    child: const SizedBox(
+                                      width: 32,
+                                      height: 32,
+                                      child: Icon(
+                                        Icons.close_rounded,
+                                        size: 18,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed:
+                                    (_isSubmitting || _isProcessingImage)
+                                        ? null
+                                        : _showImageSourceSheet,
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor:
+                                      AppColors.pureWhite.withValues(alpha: 0.9),
+                                  foregroundColor: AppColors.textDark,
+                                  side: const BorderSide(
+                                    color: AppColors.borderGrey,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(18),
+                                  ),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 12),
+                                ),
+                                icon: _isProcessingImage
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: AppColors.accentPink,
+                                        ),
+                                      )
+                                    : const Icon(
+                                        Icons.add_photo_alternate_outlined,
+                                        size: 19,
+                                        color: AppColors.accentPink,
+                                      ),
+                                label: Text(
+                                  _compressedImageBytes == null
+                                      ? 'Add photo'
+                                      : 'Change photo',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: _isSubmitting
+                                    ? null
+                                    : () => setState(
+                                          () => _showPollSection =
+                                              !_showPollSection,
+                                        ),
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: _showPollSection
+                                      ? AppColors.babyPink
+                                      : AppColors.pureWhite
+                                          .withValues(alpha: 0.9),
+                                  foregroundColor: AppColors.textDark,
+                                  side: BorderSide(
+                                    color: _showPollSection
+                                        ? AppColors.accentPink
+                                        : AppColors.borderGrey,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(18),
+                                  ),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 12),
+                                ),
+                                icon: const Icon(
+                                  Icons.poll_outlined,
+                                  size: 19,
+                                  color: AppColors.darkGreen,
+                                ),
+                                label: Text(
+                                  _showPollSection ? 'Hide poll' : 'Add poll',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+
+                        // 6. OPTIONAL POLL BUILDER
+                        if (_showPollSection) ...[
+                          const SizedBox(height: 16),
+                          Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: AppColors.pureWhite.withValues(alpha: 0.95),
+                              borderRadius: BorderRadius.circular(22),
+                              border: Border.all(color: AppColors.borderGrey),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Poll Options',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textDark,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                ...List.generate(
+                                  _pollOptionControllers.length,
+                                  (index) => Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: TextField(
+                                            controller:
+                                                _pollOptionControllers[index],
+                                            enabled: !_isSubmitting,
+                                            decoration:
+                                                _roundedInputDecoration(
+                                              hintText: 'Option ${index + 1}',
+                                            ),
+                                          ),
+                                        ),
+                                        if (_pollOptionControllers.length > 2)
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.close_rounded,
+                                              size: 18,
+                                              color: AppColors.textLight,
+                                            ),
+                                            onPressed: () =>
+                                                _removePollOption(index),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                if (_pollOptionControllers.length < 6)
+                                  TextButton.icon(
+                                    onPressed:
+                                        _isSubmitting ? null : _addPollOption,
+                                    icon: const Icon(
+                                      Icons.add_rounded,
+                                      size: 18,
+                                      color: AppColors.darkGreen,
+                                    ),
+                                    label: Text(
+                                      'Add option',
+                                      style: GoogleFonts.inter(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.darkGreen,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      setState(() {
-                        _showPollSection = !_showPollSection;
-                      });
-                    },
-                    icon: const Text('📊'),
-                    label: Text(
-                      _showPollSection ? 'Remove Poll' : 'Create Poll',
-                      style: GoogleFonts.inter(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.softPurple,
-                      ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      side: BorderSide(
-                        color: _showPollSection
-                            ? Colors.redAccent
-                            : AppColors.softPurple,
-                        width: 1.2,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
+
+                // Full-width pink pill "Post" button sitting cleanly above the keyboard
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 6, 18, 16),
+                  child: SyncoPillButton(
+                    label: 'Post',
+                    isLoading: _isSubmitting,
+                    onPressed: (_isSubmitting || _isProcessingImage)
+                        ? null
+                        : _publishPost,
                   ),
                 ),
               ],
             ),
-
-            // IMAGE PREVIEW
-            if (_selectedImagePath != null) ...[
-              const SizedBox(height: 12),
-              Stack(
-                alignment: Alignment.topRight,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: Image.file(
-                      File(_selectedImagePath!),
-                      height: 180,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        GestureDetector(
-                          onTap: _pickImage,
-                          child: Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: const BoxDecoration(
-                              color: Colors.black54,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.refresh_rounded,
-                              size: 16,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        GestureDetector(
-                          onTap: _removeSelectedImage,
-                          child: Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: const BoxDecoration(
-                              color: Colors.black54,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.close_rounded,
-                              size: 16,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ],
-
-            // POLL BUILDER SECTION
-            if (_showPollSection) ...[
-              const SizedBox(height: 18),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.softLavender.withValues(alpha: 0.3),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: AppColors.softPurple.withValues(alpha: 0.3),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Interactive Poll Builder',
-                      style: GoogleFonts.outfit(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textDark,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    ..._pollOptionControllers.asMap().entries.map((entry) {
-                      final idx = entry.key;
-                      final ctrl = entry.value;
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 8.0),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: ctrl,
-                                decoration: InputDecoration(
-                                  labelText: 'Option ${idx + 1}',
-                                  filled: true,
-                                  fillColor: Colors.white,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 10,
-                                  ),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            if (_pollOptionControllers.length > 2)
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.remove_circle_outline_rounded,
-                                  color: Colors.redAccent,
-                                ),
-                                onPressed: () => _removePollOption(idx),
-                              ),
-                          ],
-                        ),
-                      );
-                    }),
-                    if (_pollOptionControllers.length < 6)
-                      TextButton.icon(
-                        onPressed: _addPollOption,
-                        icon: const Icon(Icons.add_rounded, color: AppColors.softPurple),
-                        label: const Text(
-                          'Add Option',
-                          style: TextStyle(
-                            color: AppColors.softPurple,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-
-            const SizedBox(height: 28),
-
-            // 6. PUBLISH POST BUTTON
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton(
-                onPressed: _publishPost,
-                style: ElevatedButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  elevation: 4,
-                  shadowColor: AppColors.softPurple.withValues(alpha: 0.3),
-                ),
-                child: Ink(
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [AppColors.softPurple, AppColors.softPurpleLight],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Container(
-                    alignment: Alignment.center,
-                    child: Text(
-                      'Publish Post',
-                      style: GoogleFonts.outfit(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

@@ -7,8 +7,129 @@ import '../../core/theme/app_colors.dart';
 import '../../models/kyra_message.dart';
 import '../../providers/app_providers.dart';
 
+/// Opens Kyra AI from the top, growing out of the flower button while the
+/// flower rotates, sliding down to ~58% screen height with a bottom drag handle.
+/// Closes on X, swipe up, back button, or outside tap, reversing into the flower.
+Future<void> showKyraTopPanel(BuildContext context) {
+  return showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Close Kyra',
+    barrierColor: Colors.black.withValues(alpha: 0.42),
+    transitionDuration: const Duration(milliseconds: 520),
+    pageBuilder: (ctx, anim, secondaryAnim) => const SizedBox.shrink(),
+    transitionBuilder: (ctx, anim, secondaryAnim, child) {
+      final curved = CurvedAnimation(
+        parent: anim,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+      final media = MediaQuery.of(ctx);
+      final maxAvail = media.size.height - media.viewInsets.bottom - 32;
+      final panelHeight = (media.size.height * 0.58).clamp(320.0, maxAvail);
+
+      return SafeArea(
+        bottom: false,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: Material(
+            color: Colors.transparent,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Transform.scale(
+                  scale: 0.18 + 0.82 * curved.value,
+                  alignment: const Alignment(0.65, -0.95),
+                  child: Opacity(
+                    opacity: curved.value.clamp(0.0, 1.0),
+                    child: GestureDetector(
+                      onVerticalDragEnd: (details) {
+                        if ((details.primaryVelocity ?? 0) < -250) {
+                          Navigator.of(ctx).maybePop();
+                        }
+                      },
+                      child: Container(
+                        width: media.size.width,
+                        height: panelHeight,
+                        decoration: const BoxDecoration(
+                          color: AppColors.creamWhite,
+                          borderRadius: BorderRadius.vertical(
+                            bottom: Radius.circular(28),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.shadowColorDark,
+                              blurRadius: 24,
+                              offset: Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: const BorderRadius.vertical(
+                            bottom: Radius.circular(28),
+                          ),
+                          child: Column(
+                            children: [
+                              const Expanded(
+                                child: KyraAiScreen(isBottomSheet: true),
+                              ),
+                              // Bottom drag handle
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  top: 4,
+                                  bottom: 10,
+                                ),
+                                child: Container(
+                                  width: 44,
+                                  height: 4,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.textDark.withValues(
+                                      alpha: 0.25,
+                                    ),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                // Rotating flower accent at top-right origin while growing/closing
+                if (curved.value < 0.98)
+                  Positioned(
+                    top: 10,
+                    right: 68,
+                    child: IgnorePointer(
+                      child: Opacity(
+                        opacity: (1.0 - curved.value).clamp(0.0, 1.0),
+                        child: Transform.rotate(
+                          angle: curved.value * 2 * math.pi,
+                          child: Image.asset(
+                            'assets/flowers/Hand-Drawn Pink Crayon Flower.png',
+                            width: 44,
+                            height: 44,
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
 class KyraAiScreen extends ConsumerStatefulWidget {
-  const KyraAiScreen({super.key});
+  final bool isBottomSheet;
+
+  const KyraAiScreen({super.key, this.isBottomSheet = false});
 
   @override
   ConsumerState<KyraAiScreen> createState() => _KyraAiScreenState();
@@ -48,7 +169,11 @@ class _KyraAiScreenState extends ConsumerState<KyraAiScreen> {
     _scrollToBottom();
 
     return Scaffold(
+      resizeToAvoidBottomInset: !widget.isBottomSheet,
+      backgroundColor: AppColors.creamWhite,
       appBar: AppBar(
+        toolbarHeight: widget.isBottomSheet ? 48 : kToolbarHeight,
+        automaticallyImplyLeading: !widget.isBottomSheet,
         title: Row(
           children: [
             Container(
@@ -69,8 +194,8 @@ class _KyraAiScreenState extends ConsumerState<KyraAiScreen> {
               children: [
                 Text(
                   'Kyra AI Companion',
-                  style: GoogleFonts.outfit(
-                    fontSize: 18,
+                  style: GoogleFonts.playfairDisplay(
+                    fontSize: 19,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -116,6 +241,15 @@ class _KyraAiScreenState extends ConsumerState<KyraAiScreen> {
             ),
             onPressed: () => _showLabReportScanModal(context),
           ),
+          if (widget.isBottomSheet)
+            IconButton(
+              tooltip: 'Close',
+              icon: const Icon(
+                Icons.close_rounded,
+                color: AppColors.textDark,
+              ),
+              onPressed: () => Navigator.of(context).pop(),
+            ),
         ],
       ),
       body: Column(

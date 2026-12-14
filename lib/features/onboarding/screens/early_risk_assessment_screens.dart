@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../app.dart';
 import '../../../core/navigation/app_navigator.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/synco_ui.dart';
 import '../providers/onboarding_provider.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../../models/early_risk_assessment.dart';
@@ -35,34 +36,9 @@ Widget _continueButton({
   required VoidCallback onPressed,
   String text = 'Next',
 }) {
-  return SizedBox(
-    width: double.infinity,
-    height: 54,
-    child: Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: enabled ? AppColors.primaryGradient : null,
-        color: enabled ? null : AppColors.softLavender,
-      ),
-      child: ElevatedButton(
-        onPressed: enabled ? onPressed : null,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.transparent,
-          shadowColor: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-        ),
-        child: Text(
-          text,
-          style: GoogleFonts.inter(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            color: enabled ? Colors.white : AppColors.textLight,
-          ),
-        ),
-      ),
-    ),
+  return SyncoPillButton(
+    label: text,
+    onPressed: enabled ? onPressed : null,
   );
 }
 
@@ -70,12 +46,11 @@ Widget _sectionLabel(String text) {
   return Padding(
     padding: const EdgeInsets.only(bottom: 8),
     child: Text(
-      text.toUpperCase(),
-      style: GoogleFonts.inter(
-        fontSize: 11.5,
-        fontWeight: FontWeight.w700,
+      text,
+      style: GoogleFonts.playfairDisplay(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
         color: AppColors.softPurple,
-        letterSpacing: 1.0,
       ),
     ),
   );
@@ -1404,120 +1379,58 @@ class EarlyRiskResultScreen extends ConsumerWidget {
     if (!tempAssessment.hasEnoughInformation) {
       return Scaffold(
         backgroundColor: AppColors.creamWhite,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          leading: IconButton(
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(
-              Icons.arrow_back_ios_new_rounded,
-              color: AppColors.textDark,
-              size: 20,
-            ),
-          ),
-        ),
-        body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: AppColors.pureWhite,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: AppColors.softPurple.withValues(alpha: 0.15),
-                  ),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _sectionLabel('Early Risk Assessment'),
-                    Text(
-                      'Not enough information',
-                      style: GoogleFonts.outfit(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textDark,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      'You skipped several questions, so we do not have enough information to calculate an awareness indication yet. You can answer them later anytime from Symptoms Assessment.',
-                      style: GoogleFonts.inter(
-                        fontSize: 14,
-                        color: AppColors.textMedium,
-                        height: 1.45,
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 54,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(20),
-                          gradient: AppColors.primaryGradient,
-                        ),
-                        child: ElevatedButton(
-                          onPressed: onboardingState.isSubmitting
-                              ? null
-                              : () => _navigateToTab(context, ref, 0),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.transparent,
-                            shadowColor: Colors.transparent,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(20),
+        body: SyncoFloralBackground(
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SyncoBackButton(),
+                  const SizedBox(height: 16),
+                  Expanded(
+                    child: Center(
+                      child: SyncoCard(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _sectionLabel('Early Risk Assessment'),
+                            Text(
+                              'Not enough information',
+                              style: GoogleFonts.playfairDisplay(
+                                fontSize: 25,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.textDark,
+                              ),
                             ),
-                          ),
-                          child: onboardingState.isSubmitting
-                              ? const SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.5,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : Text(
-                                  'Answer later',
-                                  style: GoogleFonts.inter(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.white,
-                                  ),
-                                ),
+                            const SizedBox(height: 10),
+                            Text(
+                              'You skipped several questions, so we do not have enough information to calculate an awareness indication yet. You can answer them later anytime from Symptoms Assessment.',
+                              style: GoogleFonts.inter(
+                                fontSize: 14,
+                                color: AppColors.textMedium,
+                                height: 1.45,
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+                            SyncoPillButton(
+                              label: 'Answer later',
+                              trailingIcon: Icons.arrow_forward_rounded,
+                              isLoading: onboardingState.isSubmitting,
+                              onPressed: () => _navigateToTab(context, ref, 0),
+                            ),
+                            const SizedBox(height: 10),
+                            SyncoSecondaryPillButton(
+                              label: 'Answer questions',
+                              onPressed: () => Navigator.pop(context),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 48,
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pop(context),
-                        style: OutlinedButton.styleFrom(
-                          side: BorderSide(
-                            color: AppColors.softPurple.withValues(alpha: 0.35),
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                        ),
-                        child: Text(
-                          'Answer questions',
-                          style: GoogleFonts.inter(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textMedium,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),

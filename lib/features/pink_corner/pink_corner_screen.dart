@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shimmer/shimmer.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/synco_ui.dart';
 import 'pcos_article_screen.dart';
 import 'report_learn_plan_screen.dart';
 import 'placeholder_topic_screen.dart';
@@ -90,31 +91,29 @@ class PinkCornerScreen extends ConsumerWidget {
 
     final faqsAsync = ref.watch(faqsProvider);
 
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: Image.asset(
-            'assets/images/whisper_room_bg.jpg',
-            fit: BoxFit.cover,
-            alignment: Alignment.center,
+    return SyncoFloralBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
+          title: Row(
+            children: [
+              const Icon(Icons.menu_book_rounded, color: AppColors.softPurple),
+              const SizedBox(width: 8),
+              Text(
+                'Learn',
+                style: GoogleFonts.playfairDisplay(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 22,
+                ),
+              ),
+            ],
           ),
         ),
-        Scaffold(
-          backgroundColor: Colors.transparent,
-          appBar: AppBar(
-            backgroundColor: Colors.transparent,
-            elevation: 0,
-            surfaceTintColor: Colors.transparent,
-            title: Row(
-              children: [
-                const Icon(Icons.menu_book_rounded, color: AppColors.softPurple),
-                const SizedBox(width: 8),
-                Text('Learn', style: GoogleFonts.outfit(fontWeight: FontWeight.bold)),
-              ],
-            ),
-          ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 110.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -195,8 +194,8 @@ class PinkCornerScreen extends ConsumerWidget {
             // 1. Explore Topics (2-Column Grid)
             Text(
               'Explore Topics',
-              style: GoogleFonts.outfit(
-                fontSize: 18,
+              style: GoogleFonts.playfairDisplay(
+                fontSize: 20,
                 fontWeight: FontWeight.bold,
                 color: AppColors.textDark,
               ),
@@ -379,7 +378,6 @@ class PinkCornerScreen extends ConsumerWidget {
         ),
       ),
     ),
-  ],
-);
+  );
   }
 }

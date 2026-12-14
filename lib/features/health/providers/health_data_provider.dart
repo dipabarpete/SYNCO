@@ -79,6 +79,12 @@ class HealthDataState {
   List<WaterEntry> waterOn(DateTime date) =>
       water.where((e) => sameDay(e.date, date)).toList();
 
+  List<StepEntry> stepsOn(DateTime date) =>
+      steps.where((e) => sameDay(e.date, date)).toList();
+
+  List<FoodEntry> foodOn(DateTime date) =>
+      food.where((e) => sameDay(e.date, date)).toList();
+
   static bool sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 }

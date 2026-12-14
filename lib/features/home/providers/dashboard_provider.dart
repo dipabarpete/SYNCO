@@ -502,3 +502,18 @@ final healthScoreProvider =
 });
 
 typedef HealthScoreStateNotifier = HealthScoreNotifier;
+
+// -----------------------------------------------------------------------------
+// KYRA BLUETOOTH CONNECTION STATE (SIMULATED PROTOTYPE)
+// -----------------------------------------------------------------------------
+
+enum KyraConnectionStatus {
+  disconnected,
+  connecting,
+  connected,
+  disconnecting,
+}
+
+final kyraConnectionProvider = StateProvider<KyraConnectionStatus>(
+  (ref) => KyraConnectionStatus.disconnected,
+);

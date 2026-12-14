@@ -31,10 +31,10 @@ class HealthSectionHeader extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: GoogleFonts.outfit(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textDark,
+                style: GoogleFonts.playfairDisplay(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.darkGreen,
                 ),
               ),
               if (subtitle != null) ...[
@@ -82,16 +82,19 @@ class AiHeroBanner extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [AppColors.softPurple, AppColors.softPurpleLight],
+          colors: [AppColors.babyPink, Color(0xFFF3EEFA)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(22),
-        boxShadow: [
+        border: Border.all(
+          color: AppColors.accentPink.withValues(alpha: 0.35),
+        ),
+        boxShadow: const [
           BoxShadow(
-            color: AppColors.softPurple.withValues(alpha: 0.3),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
+            color: AppColors.shadowColor,
+            blurRadius: 12,
+            offset: Offset(0, 4),
           ),
         ],
       ),
@@ -100,13 +103,13 @@ class AiHeroBanner extends StatelessWidget {
           Container(
             width: 44,
             height: 44,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.18),
+            decoration: const BoxDecoration(
+              color: AppColors.pureWhite,
               shape: BoxShape.circle,
             ),
             child: const Icon(
               Icons.auto_awesome_rounded,
-              color: Colors.white,
+              color: AppColors.accentPink,
               size: 22,
             ),
           ),
@@ -117,18 +120,18 @@ class AiHeroBanner extends StatelessWidget {
               children: [
                 Text(
                   'Kyra AI',
-                  style: GoogleFonts.outfit(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                  style: GoogleFonts.playfairDisplay(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.darkGreen,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   _subtitle,
                   style: GoogleFonts.inter(
-                    fontSize: 11.5,
-                    color: Colors.white.withValues(alpha: 0.85),
+                    fontSize: 12,
+                    color: AppColors.textMedium,
                   ),
                 ),
               ],
@@ -136,7 +139,7 @@ class AiHeroBanner extends StatelessWidget {
           ),
           const Icon(
             Icons.psychology_rounded,
-            color: Colors.white,
+            color: AppColors.darkGreen,
             size: 20,
           ),
         ],
@@ -192,16 +195,12 @@ class AiInsightCard extends StatelessWidget {
                   width: 38,
                   height: 38,
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [AppColors.softPurpleLight, AppColors.softPurple],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
+                    color: AppColors.babyPink,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Icon(
                     Icons.auto_awesome_rounded,
-                    color: Colors.white,
+                    color: AppColors.accentPink,
                     size: 18,
                   ),
                 ),

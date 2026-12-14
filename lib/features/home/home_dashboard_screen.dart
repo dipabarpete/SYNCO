@@ -1,17 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../core/backend.dart';
+import '../../core/providers/notification_providers.dart';
 import '../../core/theme/app_colors.dart';
+import '../../providers/app_providers.dart';
 import '../auth/providers/auth_provider.dart';
 import 'providers/dashboard_provider.dart';
 import '../cycle/my_cycle_screen.dart';
+import '../health/providers/health_data_provider.dart';
+import 'user_profile_screen.dart';
 import 'widgets/app_bar_header.dart';
-import 'widgets/dashboard_hero_header.dart';
 import 'widgets/health_score_card.dart';
+import 'widgets/health_status_row.dart';
+import 'widgets/inline_kyra_card.dart';
+import 'widgets/kyra_bluetooth_modal.dart';
 import 'widgets/period_cycle_overview_card.dart';
 import 'widgets/dashboard_feature_row.dart';
-import 'widgets/symptoms_assessment_card.dart';
-import 'widgets/upcoming_reminders_card.dart';
 import '../whisper_room/notifications_screen.dart';
 import '../health/screens/health_report_screen.dart';
 class HomeDashboardScreen extends ConsumerStatefulWidget {
@@ -23,33 +28,16 @@ class HomeDashboardScreen extends ConsumerStatefulWidget {
 
 class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
   late final ScrollController _scrollController;
-  double _scrollOffset = 0.0;
+  bool _isKyraExpanded = false;
 
   @override
   void initState() {
     super.initState();
     _scrollController = ScrollController();
-    _scrollController.addListener(_onScroll);
-  }
-
-  void _onScroll() {
-    if (_scrollController.hasClients) {
-      final offset = _scrollController.offset;
-      if (offset >= 0 && offset <= 220) {
-        setState(() {
-          _scrollOffset = offset;
-        });
-      } else if (_scrollOffset < 220 && offset > 220) {
-        setState(() {
-          _scrollOffset = 220;
-        });
-      }
-    }
   }
 
   @override
   void dispose() {
-    _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     super.dispose();
   }
@@ -57,61 +45,76 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authNotifierProvider);
+    final kyraStatus = ref.watch(kyraConnectionProvider);
+    final isKyraBusy = kyraStatus == KyraConnectionStatus.connecting ||
+        kyraStatus == KyraConnectionStatus.disconnecting;
     final cycleState = ref.watch(cycleProvider);
     final healthScoreState = ref.watch(healthScoreProvider);
+    final reminders = ref.watch(remindersProvider);
+    final notifications = ref.watch(userNotificationsProvider).valueOrNull ?? const [];
+    final hasBadge =
+        reminders.any((r) => r.isEnabled) || notifications.any((n) => n.isUnread);
 
     final firstName = _resolveFirstName(authState);
     final displayName = _resolveDisplayName(authState);
-    final avatarUrl = authState.userProfile?.avatarUrl ?? '';
-
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final isCompact = screenWidth < 360;
-    final maxHeroHeight = isCompact ? 142.0 : 155.0;
-    const collapseThreshold = 135.0;
-
-    final progress = (_scrollOffset / collapseThreshold).clamp(0.0, 1.0);
-    final currentHeroHeight = maxHeroHeight * (1.0 - progress);
-    final currentGapHeight = 18.0 * (1.0 - progress);
-    final heroOpacity = (1.0 - progress * 1.15).clamp(0.0, 1.0);
-    final heroScale = 1.0 - (progress * 0.18);
-    final heroParallaxY = -progress * 28.0;
-    final textParallaxY = -progress * 18.0;
+    final avatarUrl = (Backend.auth?.currentUser?.photoURL?.isNotEmpty == true)
+        ? Backend.auth!.currentUser!.photoURL!
+        : (authState.userProfile?.avatarUrl ?? '');
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Stack(
-        children: [
-          // 0. FIXED FULL-SCREEN BACKGROUND IMAGE
-          Positioned.fill(
-            child: Image.asset(
-              'assets/images/dashboard_background.png',
-              fit: BoxFit.cover,
-              alignment: Alignment.topCenter,
-            ),
+      backgroundColor: AppColors.creamWhite,
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: BoxDecoration(
+          color: AppColors.creamWhite,
+          gradient: RadialGradient(
+            center: const Alignment(0.0, -0.1),
+            radius: 1.0,
+            colors: [
+              AppColors.blushPinkLight.withValues(alpha: 0.72),
+              AppColors.creamWhite,
+            ],
+            stops: const [0.0, 0.88],
           ),
-
-          // DASHBOARD CONTENT
-          SafeArea(
-            child: RefreshIndicator(
-              color: AppColors.softPurple,
-              onRefresh: () async {
-                ref.read(cycleProvider.notifier).init();
-                ref.read(healthScoreProvider.notifier).init();
-              },
-              child: SingleChildScrollView(
-                controller: _scrollController,
-                physics: const AlwaysScrollableScrollPhysics(
-                  parent: BouncingScrollPhysics(),
-                ),
-              padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 14.0),
+        ),
+        child: SafeArea(
+          bottom: false,
+          child: RefreshIndicator(
+            color: AppColors.accentPink,
+            onRefresh: () async {
+              ref.read(cycleProvider.notifier).init();
+              ref.read(healthScoreProvider.notifier).init();
+              ref.read(healthDataProvider.notifier).loadAll();
+            },
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              padding: EdgeInsets.fromLTRB(
+                18.0,
+                12.0,
+                18.0,
+                28.0 + MediaQuery.paddingOf(context).bottom,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // 1. APP BAR
+                  // 1. SMALL TOP ROW: Profile & Notification access
                   AppBarHeader(
                     userName: displayName,
                     avatarUrl: avatarUrl,
-                    onAvatarTap: () => _showProfileDialog(context, ref, displayName, authState),
+                    showNotificationBadge: hasBadge,
+                    onAvatarTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const UserProfileScreen(),
+                        ),
+                      );
+                    },
                     onNotificationTap: () {
                       Navigator.push(
                         context,
@@ -121,104 +124,257 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
                       );
                     },
                   ),
-                  SizedBox(height: 20 * (1.0 - progress * 0.3)),
+                  const SizedBox(height: 14),
 
-                  // 2. DASHBOARD HERO GREETING (SCROLL COLLAPSIBLE)
-                  if (currentHeroHeight > 0.5)
-                    SizedBox(
-                      height: currentHeroHeight,
-                      child: ClipRect(
-                        child: DashboardHeroHeader(
-                          firstName: firstName,
-                          heroScale: heroScale,
-                          heroParallaxY: heroParallaxY,
-                          textParallaxY: textParallaxY,
-                          opacity: heroOpacity,
+                  // 2. GREETING + TAPPABLE PINK FLOWER AT TOP RIGHT
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Hi, $firstName!',
+                              style: GoogleFonts.playfairDisplay(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.darkGreen,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'This is your current\nhealth status...',
+                              style: GoogleFonts.inter(
+                                fontSize: 25,
+                                fontWeight: FontWeight.w500,
+                                color: AppColors.textDark,
+                                height: 1.2,
+                                letterSpacing: -0.4,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                  SizedBox(height: currentGapHeight),
-
-              // 3. PERIOD CYCLE OVERVIEW
-              if (cycleState.isLoading)
-                const Center(child: CircularProgressIndicator(color: AppColors.softPurple))
-              else
-                PeriodCycleOverviewCard(
-                  hasHistory: cycleState.hasHistory,
-                  isCycleLengthKnown: cycleState.isCycleLengthKnown,
-                  isRegular: cycleState.isRegular,
-                  isOverdue: cycleState.isOverdue,
-                  overdueDays: cycleState.overdueDays,
-                  predictedNextPeriod: cycleState.predictedNextPeriod,
-                  estimatedRangeStart: cycleState.estimatedRangeStart,
-                  estimatedRangeEnd: cycleState.estimatedRangeEnd,
-                  currentPhase: cycleState.currentPhase,
-                  currentDay: cycleState.currentDay,
-                  totalDays: cycleState.totalDays,
-                  daysUntilNextPeriod: cycleState.daysUntilNextPeriod,
-                  fertilityWindow: cycleState.fertilityWindow,
-                  daysUntilOvulation: cycleState.daysUntilOvulation,
-                  onSaveCycleInfo: ({
-                    required lastPeriodStart,
-                    required periodDurationDays,
-                    usualCycleLength,
-                    required isRegular,
-                  }) async {
-                    await ref.read(cycleProvider.notifier).saveMissingCycleInfo(
-                          lastPeriodStart: lastPeriodStart,
-                          periodDurationDays: periodDurationDays,
-                          usualCycleLength: usualCycleLength,
-                          isRegular: isRegular,
-                        );
-                  },
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (ctx) => const MyCycleScreen(),
+                      const SizedBox(width: 12),
+                      GestureDetector(
+                        onTap: () =>
+                            setState(() => _isKyraExpanded = !_isKyraExpanded),
+                        child: SizedBox(
+                          width: 60,
+                          height: 60,
+                          child: AnimatedRotation(
+                            turns: _isKyraExpanded ? 0.5 : 0.0,
+                            duration: const Duration(milliseconds: 450),
+                            curve: Curves.easeInOutCubic,
+                            child: Image.asset(
+                              'assets/flowers/Hand-Drawn Pink Crayon Flower.png',
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => const Icon(
+                                Icons.auto_awesome_rounded,
+                                color: AppColors.accentPink,
+                                size: 36,
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                    );
-                  },
-                ),
-              const SizedBox(height: 18),
+                    ],
+                  ),
 
-              // 4. NEW 3-FEATURE ROW (Food Scanner | Kyra AI | Lab Report Interpreter)
-              const DashboardFeatureRow(),
-              const SizedBox(height: 20),
+                  // 3. INLINE KYRA CARD (pushes content down when expanded)
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 350),
+                    curve: Curves.easeInOutCubic,
+                    alignment: Alignment.topCenter,
+                    child: _isKyraExpanded
+                        ? Padding(
+                            padding: const EdgeInsets.only(top: 16),
+                            child: InlineKyraCard(
+                              onClose: () =>
+                                  setState(() => _isKyraExpanded = false),
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  const SizedBox(height: 22),
 
-              // 5. HEALTH SCORE CARD (Hero Card)
-              HealthScoreCard(
-                score: healthScoreState.score,
-                percentile: healthScoreState.percentile,
-                hasEnoughData: healthScoreState.hasEnoughData,
-                title: 'Health Score',
-                onTap: () => _showDialogInfo(context, 'Health Score Details'),
-                onViewReportTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const HealthReportScreen(),
+                  // 4. HEALTH STATUS: 4 OVERLAPPING COLORED CARDS + "Connect Kyra" pill
+                  HealthStatusRow(
+                    connectionStatus: kyraStatus,
+                    onConnectKyraTap: () async {
+                      if (isKyraBusy) return;
+                      if (kyraStatus == KyraConnectionStatus.connected) {
+                        ScaffoldMessenger.of(context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Kyra is connected (demo readings active).',
+                              ),
+                              duration: Duration(seconds: 2),
+                            ),
+                          );
+                        return;
+                      }
+                      ref.read(kyraConnectionProvider.notifier).state =
+                          KyraConnectionStatus.connecting;
+                      final connected = await KyraBluetoothModal.show(context);
+                      if (!mounted) return;
+                      ref.read(kyraConnectionProvider.notifier).state =
+                          connected == true
+                              ? KyraConnectionStatus.connected
+                              : KyraConnectionStatus.disconnected;
+                    },
+                    onDisconnectKyraTap: () async {
+                      if (isKyraBusy ||
+                          kyraStatus != KyraConnectionStatus.connected) {
+                        return;
+                      }
+                      final shouldDisconnect = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          backgroundColor: AppColors.creamWhite,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(24),
+                            side: const BorderSide(color: AppColors.borderGrey),
+                          ),
+                          title: Text(
+                            'Disconnect Kyra?',
+                            style: GoogleFonts.playfairDisplay(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.darkGreen,
+                            ),
+                          ),
+                          content: Text(
+                            'Your health dashboard will no longer receive device updates.',
+                            style: GoogleFonts.inter(
+                              fontSize: 13.5,
+                              height: 1.4,
+                              color: AppColors.textMedium,
+                            ),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.of(ctx).pop(false),
+                              child: Text(
+                                'Cancel',
+                                style: GoogleFonts.inter(
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textMedium,
+                                ),
+                              ),
+                            ),
+                            FilledButton(
+                              onPressed: () => Navigator.of(ctx).pop(true),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.accentCoral,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              ),
+                              child: Text(
+                                'Disconnect',
+                                style: GoogleFonts.inter(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (shouldDisconnect == true && context.mounted) {
+                        ref.read(kyraConnectionProvider.notifier).state =
+                            KyraConnectionStatus.disconnecting;
+                        await KyraDisconnectModal.show(context);
+                        if (!mounted) return;
+                        ref.read(kyraConnectionProvider.notifier).state =
+                            KyraConnectionStatus.disconnected;
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 22),
+
+                  // 5. PERIOD CYCLE OVERVIEW
+                  if (cycleState.isLoading)
+                    const Center(
+                      child: CircularProgressIndicator(
+                        color: AppColors.accentPink,
+                      ),
+                    )
+                  else
+                    PeriodCycleOverviewCard(
+                      hasHistory: cycleState.hasHistory,
+                      isCycleLengthKnown: cycleState.isCycleLengthKnown,
+                      isRegular: cycleState.isRegular,
+                      isOverdue: cycleState.isOverdue,
+                      overdueDays: cycleState.overdueDays,
+                      predictedNextPeriod: cycleState.predictedNextPeriod,
+                      estimatedRangeStart: cycleState.estimatedRangeStart,
+                      estimatedRangeEnd: cycleState.estimatedRangeEnd,
+                      currentPhase: cycleState.currentPhase,
+                      currentDay: cycleState.currentDay,
+                      totalDays: cycleState.totalDays,
+                      daysUntilNextPeriod: cycleState.daysUntilNextPeriod,
+                      fertilityWindow: cycleState.fertilityWindow,
+                      daysUntilOvulation: cycleState.daysUntilOvulation,
+                      onSaveCycleInfo: ({
+                        required lastPeriodStart,
+                        required periodDurationDays,
+                        usualCycleLength,
+                        required isRegular,
+                      }) async {
+                        await ref
+                            .read(cycleProvider.notifier)
+                            .saveMissingCycleInfo(
+                              lastPeriodStart: lastPeriodStart,
+                              periodDurationDays: periodDurationDays,
+                              usualCycleLength: usualCycleLength,
+                              isRegular: isRegular,
+                            );
+                      },
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (ctx) => const MyCycleScreen(),
+                          ),
+                        );
+                      },
                     ),
-                  );
-                },
+                  const SizedBox(height: 22),
+
+                  // 6. BODY CONDITION & MOOD: 3 HORIZONTAL CARDS
+                  const DashboardFeatureRow(),
+                  const SizedBox(height: 22),
+
+                  // 7. HEALTH SCORE CARD
+                  HealthScoreCard(
+                    score: healthScoreState.score,
+                    percentile: healthScoreState.percentile,
+                    hasEnoughData: healthScoreState.hasEnoughData,
+                    title: 'Health Score',
+                    onTap: () =>
+                        _showDialogInfo(context, 'Health Score Details'),
+                    onViewReportTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const HealthReportScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 20),
+                ],
               ),
-              const SizedBox(height: 20),
-
-              // 6. SYMPTOMS ASSESSMENT CARD
-              const SymptomsAssessmentCard(),
-              const SizedBox(height: 24),
-
-              // 7. UPCOMING REMINDERS
-              const UpcomingRemindersCard(),
-              const SizedBox(height: 24),
-            ],
+            ),
           ),
         ),
       ),
-    ),
-  ],
-),
-);
+    );
   }
 
   String _resolveDisplayName(AuthState authState) {

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/synco_ui.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/onboarding_provider.dart';
 import '../widgets/onboarding_screen_layout.dart';
@@ -150,34 +151,9 @@ class _UserRegistrationScreenState
       currentStep: 1,
       totalSteps: 12,
       onBackTap: Navigator.canPop(context) ? () => Navigator.pop(context) : null,
-      bottomButton: SizedBox(
-        width: double.infinity,
-        height: 54,
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            gradient: _isFormValid ? AppColors.primaryGradient : null,
-            color: _isFormValid ? null : AppColors.softLavender,
-          ),
-          child: ElevatedButton(
-            onPressed: _isFormValid ? _onContinuePressed : null,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.transparent,
-              shadowColor: Colors.transparent,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-            ),
-            child: Text(
-              'Continue',
-              style: GoogleFonts.inter(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: _isFormValid ? Colors.white : AppColors.textLight,
-              ),
-            ),
-          ),
-        ),
+      bottomButton: SyncoPillButton(
+        label: 'Continue',
+        onPressed: _isFormValid ? _onContinuePressed : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -185,11 +161,11 @@ class _UserRegistrationScreenState
           const SizedBox(height: 8),
           Text(
             'Create your profile',
-            style: GoogleFonts.outfit(
+            style: GoogleFonts.playfairDisplay(
               fontSize: 26,
               fontWeight: FontWeight.bold,
               color: AppColors.textDark,
-              letterSpacing: -0.5,
+              letterSpacing: -0.3,
             ),
           ),
           const SizedBox(height: 8),

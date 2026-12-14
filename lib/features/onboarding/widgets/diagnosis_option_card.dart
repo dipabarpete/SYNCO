@@ -27,19 +27,19 @@ class DiagnosisOptionCard extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(subtitle != null ? 22 : 999),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             decoration: BoxDecoration(
               color: isSelected
-                  ? AppColors.babyPink.withValues(alpha: 0.7)
+                  ? AppColors.babyPink.withValues(alpha: 0.78)
                   : AppColors.pureWhite,
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(subtitle != null ? 22 : 999),
               border: Border.all(
                 color: isSelected
                     ? AppColors.softPurple
                     : AppColors.borderGrey.withValues(alpha: 0.8),
-                width: isSelected ? 2.0 : 1.0,
+                width: isSelected ? 1.8 : 1.0,
               ),
               boxShadow: [
                 BoxShadow(

@@ -112,6 +112,7 @@ class CommunityPost {
   final String? userVotedPollOptionId;
   final List<CommentItem> comments;
   final List<String>? attachedImages;
+  final String? imageUrl;
   final List<String> likedBy;
   final List<String> savedBy;
 
@@ -135,6 +136,7 @@ class CommunityPost {
     this.userVotedPollOptionId,
     this.comments = const [],
     this.attachedImages,
+    this.imageUrl,
     this.likedBy = const [],
     this.savedBy = const [],
   });
@@ -162,6 +164,7 @@ class CommunityPost {
     String? userVotedPollOptionId,
     List<CommentItem>? comments,
     List<String>? attachedImages,
+    String? imageUrl,
     List<String>? likedBy,
     List<String>? savedBy,
   }) {
@@ -185,6 +188,7 @@ class CommunityPost {
       userVotedPollOptionId: userVotedPollOptionId ?? this.userVotedPollOptionId,
       comments: comments ?? this.comments,
       attachedImages: attachedImages ?? this.attachedImages,
+      imageUrl: imageUrl ?? this.imageUrl,
       likedBy: likedBy ?? this.likedBy,
       savedBy: savedBy ?? this.savedBy,
     );
@@ -204,6 +208,7 @@ class CommunityPost {
       'pollOptions': pollOptions?.map((x) => x.toMap()).toList(),
       'comments': comments.map((x) => x.toMap()).toList(),
       'attachedImages': attachedImages,
+      if (imageUrl != null && imageUrl!.isNotEmpty) 'imageUrl': imageUrl,
       'likedBy': likedBy,
       'savedBy': savedBy,
     };
@@ -244,6 +249,7 @@ class CommunityPost {
       attachedImages: map['attachedImages'] != null
           ? List<String>.from(map['attachedImages'])
           : null,
+      imageUrl: map['imageUrl'] as String?,
       likedBy: likedByList,
       savedBy: savedByList,
     );

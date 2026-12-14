@@ -53,7 +53,7 @@ class DashboardHeroHeader extends StatelessWidget {
                         children: [
                           TextSpan(
                             text: 'Hello, ',
-                            style: GoogleFonts.outfit(
+                            style: GoogleFonts.playfairDisplay(
                               fontSize: helloFontSize,
                               fontWeight: FontWeight.w600,
                               height: 1.15,
@@ -63,12 +63,12 @@ class DashboardHeroHeader extends StatelessWidget {
                           ),
                           TextSpan(
                             text: '$firstName!',
-                            style: GoogleFonts.outfit(
+                            style: GoogleFonts.playfairDisplay(
                               fontSize: nameFontSize,
                               fontWeight: FontWeight.w700,
                               height: 1.15,
                               letterSpacing: -0.3,
-                              color: AppColors.textDark,
+                              color: AppColors.softPurple,
                             ),
                           ),
                         ],

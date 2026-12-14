@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/synco_ui.dart';
 import '../../../core/providers/notification_providers.dart';
 import '../../whisper_room/notifications_screen.dart';
 import '../widgets/doctor_bottom_nav_bar.dart';
@@ -34,15 +35,9 @@ class _DoctorDashboardScreenState extends ConsumerState<DoctorDashboardScreen> {
     // Initialize notifications listener for the doctor
     ref.read(notificationControllerProvider);
 
-    return Container(
-      decoration: const BoxDecoration(
-        image: DecorationImage(
-          image: AssetImage('assets/images/doctor_dashboard_bg.png'),
-          fit: BoxFit.cover,
-          alignment: Alignment.center,
-        ),
-      ),
+    return SyncoFloralBackground(
       child: Scaffold(
+        extendBody: true,
         backgroundColor: Colors.transparent,
         appBar: AppBar(
           backgroundColor: Colors.white.withValues(alpha: 0.85),
@@ -53,8 +48,8 @@ class _DoctorDashboardScreenState extends ConsumerState<DoctorDashboardScreen> {
           // only shows the New Requests title: no profile or notification
           // icon. The Consultation Room section keeps its own title without
           // the profile shortcut.
-          leading: _currentIndex == 1 || _currentIndex == 2 ||
-                  _currentIndex == 3
+          leading:
+              _currentIndex == 1 || _currentIndex == 2 || _currentIndex == 3
               ? null
               : IconButton(
                   tooltip: 'Profile',
@@ -71,8 +66,8 @@ class _DoctorDashboardScreenState extends ConsumerState<DoctorDashboardScreen> {
             _currentIndex == 1
                 ? 'Appointments'
                 : (_currentIndex == 2
-                    ? 'Consultation Room'
-                    : (_currentIndex == 3 ? 'New Requests' : 'SYNCO')),
+                      ? 'Consultation Room'
+                      : (_currentIndex == 3 ? 'New Requests' : 'SYNCO')),
             style: GoogleFonts.outfit(
               fontSize: 22,
               fontWeight: FontWeight.bold,
@@ -102,12 +97,13 @@ class _DoctorDashboardScreenState extends ConsumerState<DoctorDashboardScreen> {
                   const SizedBox(width: 4),
                 ]
               : _currentIndex == 2 || _currentIndex == 3
-                  ? const []
-                  : [
+              ? const []
+              : [
                   Consumer(
                     builder: (context, ref, child) {
-                      final unreadCount =
-                          ref.watch(unreadNotificationsCountProvider);
+                      final unreadCount = ref.watch(
+                        unreadNotificationsCountProvider,
+                      );
                       return IconButton(
                         tooltip: 'Notifications',
                         onPressed: () {
@@ -174,4 +170,4 @@ class _DoctorDashboardScreenState extends ConsumerState<DoctorDashboardScreen> {
       ),
     );
   }
-}
+}

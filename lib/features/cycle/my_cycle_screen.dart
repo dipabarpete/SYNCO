@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:table_calendar/table_calendar.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/synco_ui.dart';
 import '../../models/cycle_data.dart';
 import '../../models/period_day_log.dart';
 import '../../models/period_record.dart';
@@ -43,12 +44,17 @@ class _MyCycleScreenState extends ConsumerState<MyCycleScreen> {
     final insights = ref.watch(cycleInsightsProvider);
     final periodLogs = ref.watch(periodLogsProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          'My Cycle & Fertility',
-          style: GoogleFonts.outfit(fontWeight: FontWeight.bold),
-        ),
+    return SyncoFloralBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: Text(
+            'My Cycle & Fertility',
+            style: GoogleFonts.playfairDisplay(
+              fontWeight: FontWeight.bold,
+              fontSize: 21,
+            ),
+          ),
         actions: [
           IconButton(
             icon: const Icon(Icons.analytics_rounded, color: AppColors.softPurple),
@@ -104,6 +110,7 @@ class _MyCycleScreenState extends ConsumerState<MyCycleScreen> {
             const SizedBox(height: 24),
           ],
         ),
+      ),
       ),
     );
   }
