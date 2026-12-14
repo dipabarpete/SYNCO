@@ -1,4 +1,5 @@
 # Miscellaneous
+secrets.json
 *.class
 *.log
 *.pyc
@@ -44,5 +45,9 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 macos/Flutter/oracleJdk-26/
+<<<<<<< HEAD
 
 secrets.json
+=======
+lib/firebase_options.dart
+>>>>>>> fix-auth-loop

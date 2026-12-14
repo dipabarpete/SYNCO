@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../core/navigation/app_navigator.dart';
 import '../../../core/theme/app_colors.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/google_logo_icon.dart';
@@ -15,8 +16,13 @@ class WelcomeLoginScreen extends ConsumerWidget {
     final authState = ref.watch(authNotifierProvider);
     final authNotifier = ref.read(authNotifierProvider.notifier);
 
-    // Listen for info messages or errors
+    // Listen for info messages, errors, or successful auth
     ref.listen<AuthState>(authNotifierProvider, (previous, next) {
+      if (next.status == AuthStatus.authenticated &&
+          previous?.status != AuthStatus.authenticated) {
+        AppNavigator.popToRoot();
+        return;
+      }
       if (next.errorMessage != null && next.errorMessage!.isNotEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -205,12 +211,15 @@ class WelcomeLoginScreen extends ConsumerWidget {
                                 children: [
                                   const GoogleLogoIcon(size: 22),
                                   const SizedBox(width: 14),
-                                  Text(
-                                    'Continue with Google',
-                                    style: GoogleFonts.inter(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.textDark,
+                                  Flexible(
+                                    child: Text(
+                                      'Continue with Google',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.inter(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.textDark,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -293,12 +302,15 @@ class WelcomeLoginScreen extends ConsumerWidget {
                                 size: 22,
                               ),
                               const SizedBox(width: 12),
-                              Text(
-                                'Continue with Phone',
-                                style: GoogleFonts.inter(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white,
+                              Flexible(
+                                child: Text(
+                                  'Continue with Phone',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.inter(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white,
+                                  ),
                                 ),
                               ),
                             ],
@@ -341,12 +353,15 @@ class WelcomeLoginScreen extends ConsumerWidget {
                               size: 22,
                             ),
                             const SizedBox(width: 12),
-                            Text(
-                              'Continue with Email',
-                              style: GoogleFonts.inter(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.softPurple,
+                            Flexible(
+                              child: Text(
+                                'Continue with Email',
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.inter(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.softPurple,
+                                ),
                               ),
                             ),
                           ],

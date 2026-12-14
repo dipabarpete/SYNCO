@@ -145,12 +145,32 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
               else
                 PeriodCycleOverviewCard(
                   hasHistory: cycleState.hasHistory,
+                  isCycleLengthKnown: cycleState.isCycleLengthKnown,
+                  isRegular: cycleState.isRegular,
+                  isOverdue: cycleState.isOverdue,
+                  overdueDays: cycleState.overdueDays,
+                  predictedNextPeriod: cycleState.predictedNextPeriod,
+                  estimatedRangeStart: cycleState.estimatedRangeStart,
+                  estimatedRangeEnd: cycleState.estimatedRangeEnd,
                   currentPhase: cycleState.currentPhase,
                   currentDay: cycleState.currentDay,
                   totalDays: cycleState.totalDays,
                   daysUntilNextPeriod: cycleState.daysUntilNextPeriod,
                   fertilityWindow: cycleState.fertilityWindow,
                   daysUntilOvulation: cycleState.daysUntilOvulation,
+                  onSaveCycleInfo: ({
+                    required lastPeriodStart,
+                    required periodDurationDays,
+                    usualCycleLength,
+                    required isRegular,
+                  }) async {
+                    await ref.read(cycleProvider.notifier).saveMissingCycleInfo(
+                          lastPeriodStart: lastPeriodStart,
+                          periodDurationDays: periodDurationDays,
+                          usualCycleLength: usualCycleLength,
+                          isRegular: isRegular,
+                        );
+                  },
                   onTap: () {
                     Navigator.push(
                       context,
@@ -170,6 +190,7 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
               HealthScoreCard(
                 score: healthScoreState.score,
                 percentile: healthScoreState.percentile,
+                hasEnoughData: healthScoreState.hasEnoughData,
                 title: 'Health Score',
                 onTap: () => _showDialogInfo(context, 'Health Score Details'),
                 onViewReportTap: () {
@@ -216,7 +237,7 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
       return 'User';
     }
 
-    return 'Ananya';
+    return 'there';
   }
 
   String _resolveFirstName(AuthState authState) {
@@ -238,7 +259,7 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
       return 'User';
     }
 
-    return 'Ananya';
+    return 'there';
   }
 
   String _capitalizeFirst(String value) {

@@ -1,713 +1,1149 @@
 import 'dart:convert';
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
+
+import '../../core/gemini_service.dart';
 import '../../core/theme/app_colors.dart';
+import '../../providers/app_providers.dart';
+import '../auth/providers/auth_provider.dart';
+import '../onboarding/providers/onboarding_provider.dart';
+import 'data/fixed_wellness_plans.dart';
+import 'kyra_ai_screen.dart';
+import 'models/lab_report_models.dart';
 import 'services/ai_analysis_service.dart';
 
-enum ReportType { pdf, photo }
-
-class LabReportScreen extends StatefulWidget {
-  const LabReportScreen({super.key});
-
-  @override
-  State<LabReportScreen> createState() => _LabReportScreenState();
+enum _LabFlowStep {
+  upload,
+  verify,
+  summaryAndSafety,
+  plan,
 }
 
-class _LabReportScreenState extends State<LabReportScreen> {
-  String? _fileBase64;
-  String? _fileName;
-  ReportType? _reportType;
-  bool _isLoading = false;
-  String? _analysisResult;
-  String? _errorMessage;
-  final AiAnalysisService _apiService = AiAnalysisService();
+class LabReportScreen extends ConsumerStatefulWidget {
+  final AiAnalysisService? analysisService;
+
+  const LabReportScreen({
+    super.key,
+    this.analysisService,
+  });
+
+  @override
+  ConsumerState<LabReportScreen> createState() => _LabReportScreenState();
+}
+
+class _LabReportScreenState extends ConsumerState<LabReportScreen> {
   final ImagePicker _imagePicker = ImagePicker();
+  late final AiAnalysisService _analysisService;
+
+  _LabFlowStep _step = _LabFlowStep.upload;
+  bool _consentGiven = false;
+  bool _isExtracting = false;
+  bool _isSaving = false;
+  String? _errorMessage;
+
+  String _fileName = '';
+  String? _reportDate;
+  List<LabTestItem> _items = [];
+
+  // Safety & doctor plan answers
+  String _pregnancyStatus = 'No';
+  bool _hasHeartBpSugar = false;
+  bool _heartCleared = false;
+  bool _hasInjury = false;
+  bool _injuryCleared = false;
+  final TextEditingController _medicinesController = TextEditingController();
+  final Set<String> _selectedAllergies = {};
+  String _foodPreference = 'Vegetarian';
+  bool _hasEatingDisorderHistory = false;
+  bool? _doctorAdvisedPlan;
+  String? _dietAdvised;
+  String? _exerciseAdvised;
+
+  ResolvedWellnessPlan? _resolvedPlan;
+
+  @override
+  void initState() {
+    super.initState();
+    _analysisService = widget.analysisService ?? AiAnalysisService();
+  }
+
+  @override
+  void dispose() {
+    _medicinesController.dispose();
+    super.dispose();
+  }
+
+  bool get _isUnder18 {
+    final profile = ref.read(authNotifierProvider).userProfile;
+    if (profile != null && profile.age < 18) return true;
+    final ageRange = ref.read(onboardingProvider).ageRange ?? '';
+    return ageRange.toLowerCase().contains('under 18');
+  }
 
   Future<void> _pickPdf() async {
+    if (!_consentGiven) return;
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['pdf'],
         withData: true,
       );
-
-      if (result != null && result.files.isNotEmpty) {
-        final file = result.files.first;
-        if (file.bytes == null || file.bytes!.isEmpty) {
-          _showError('The selected PDF file is empty or unreadable.');
-          return;
-        }
-
-        if (file.size > 10 * 1024 * 1024) {
-          _showError('File size exceeds the 10MB limit. Please select a smaller PDF.');
-          return;
-        }
-
-        final extension = file.extension?.toLowerCase();
-        if (extension != 'pdf') {
-          _showError('Invalid file format. Please select a PDF file.');
-          return;
-        }
-
-        setState(() {
-          _fileBase64 = base64Encode(file.bytes!);
-          _fileName = file.name;
-          _reportType = ReportType.pdf;
-          _analysisResult = null;
-          _errorMessage = null;
-        });
-
-        _analyzeLabReport();
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.first;
+      if (file.bytes == null || file.bytes!.isEmpty) {
+        setState(() => _errorMessage = 'Selected PDF is empty or unreadable.');
+        return;
       }
-    } catch (e) {
-      _showError('Failed to pick PDF file. Please try again.');
+      if (file.size > 10 * 1024 * 1024) {
+        setState(() => _errorMessage = 'File size exceeds the 10MB limit.');
+        return;
+      }
+      await _extractReport(
+        base64Data: base64Encode(file.bytes!),
+        mimeType: 'application/pdf',
+        fileName: file.name,
+      );
+    } catch (_) {
+      setState(() => _errorMessage = 'Failed to pick PDF file.');
     }
   }
 
   Future<void> _pickPhoto(ImageSource source) async {
+    if (!_consentGiven) return;
     try {
-      final XFile? image = await _imagePicker.pickImage(
+      final image = await _imagePicker.pickImage(
         source: source,
         maxWidth: 1600,
         maxHeight: 1600,
         imageQuality: 85,
       );
-
-      if (image != null) {
-        final bytes = await image.readAsBytes();
-        if (bytes.isEmpty) {
-          _showError('The selected image is empty or invalid.');
-          return;
-        }
-
-        if (bytes.length > 10 * 1024 * 1024) {
-          _showError('Image size exceeds the 10MB limit. Please upload a smaller image.');
-          return;
-        }
-
-        final extension = image.name.split('.').last.toLowerCase();
-        if (!['jpg', 'jpeg', 'png', 'heic', 'webp'].contains(extension)) {
-          _showError('Unsupported image format. Please select a JPG or PNG photo.');
-          return;
-        }
-
-        setState(() {
-          _fileBase64 = base64Encode(bytes);
-          _fileName = image.name;
-          _reportType = ReportType.photo;
-          _analysisResult = null;
-          _errorMessage = null;
-        });
-
-        _analyzeLabReport();
+      if (image == null) return;
+      final bytes = await image.readAsBytes();
+      if (bytes.isEmpty) {
+        setState(() => _errorMessage = 'Selected image is empty.');
+        return;
       }
-    } catch (e) {
-      _showError('Failed to pick photo. Please try again.');
+      final ext = image.name.split('.').last.toLowerCase();
+      final mime = ext == 'png' ? 'image/png' : 'image/jpeg';
+      await _extractReport(
+        base64Data: base64Encode(bytes),
+        mimeType: mime,
+        fileName: image.name,
+      );
+    } catch (_) {
+      setState(() => _errorMessage = 'Failed to pick image.');
     }
   }
 
-  void _showPhotoSourceSelector() {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      backgroundColor: Colors.white,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Select Photo Source',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.outfit(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textDark,
-              ),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton.icon(
-              onPressed: () {
-                Navigator.pop(ctx);
-                _pickPhoto(ImageSource.gallery);
-              },
-              icon: const Icon(Icons.photo_library_rounded, color: Colors.white),
-              label: Text('Photo Gallery', style: GoogleFonts.inter(fontWeight: FontWeight.bold, color: Colors.white)),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.softPurple,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              ),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () {
-                Navigator.pop(ctx);
-                _pickPhoto(ImageSource.camera);
-              },
-              icon: const Icon(Icons.camera_alt_rounded, color: AppColors.softPurple),
-              label: Text('Take a Photo', style: GoogleFonts.inter(fontWeight: FontWeight.bold, color: AppColors.softPurple)),
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                side: const BorderSide(color: AppColors.softPurple, width: 1.5),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showReportTypeSelector() {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      backgroundColor: Colors.white,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Choose Report Format',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.outfit(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textDark,
-              ),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton.icon(
-              onPressed: () {
-                Navigator.pop(ctx);
-                _pickPdf();
-              },
-              icon: const Icon(Icons.picture_as_pdf_rounded, color: Colors.white),
-              label: Text('📄 Upload PDF', style: GoogleFonts.inter(fontWeight: FontWeight.bold, color: Colors.white)),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.softPurple,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              ),
-            ),
-            const SizedBox(height: 12),
-            ElevatedButton.icon(
-              onPressed: () {
-                Navigator.pop(ctx);
-                _showPhotoSourceSelector();
-              },
-              icon: const Icon(Icons.photo_library_rounded, color: Colors.white),
-              label: Text('🖼 Upload Photo', style: GoogleFonts.inter(fontWeight: FontWeight.bold, color: Colors.white)),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.softPurple,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _analyzeLabReport() async {
-    if (_fileBase64 == null || _fileName == null) return;
-    
+  Future<void> _extractReport({
+    required String base64Data,
+    required String mimeType,
+    required String fileName,
+  }) async {
     setState(() {
-      _isLoading = true;
+      _isExtracting = true;
       _errorMessage = null;
+      _fileName = fileName;
     });
-    
-    const medicalPrompt = 
-      "Interpret this lab report for female health. Frame your response clearly as follows:\n"
-      "1. Simplified Explanation of overall findings.\n"
-      "2. What reported values generally mean.\n"
-      "3. Key biomarkers or sections to discuss with a doctor.\n"
-      "4. Questions to ask your doctor during your next visit.\n\n"
-      "Important Safety Instruction: Do NOT present this response as a medical diagnosis. Keep language clear, supportive, and informative.";
 
     try {
-      final String result;
-      if (_reportType == ReportType.photo) {
-        result = await _apiService.analyzeLabReportImage(
-          _fileBase64!, 
-          _fileName!,
-          medicalPrompt,
-        );
-      } else {
-        result = await _apiService.analyzeLabReport(
-          _fileBase64!, 
-          _fileName!,
-          medicalPrompt,
-        );
-      }
-      
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _analysisResult = result;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _errorMessage = 'Unable to analyze the report right now. Please try again.';
-        });
-      }
+      final extracted = await _analysisService.extractLabReport(
+        fileBase64: base64Data,
+        mimeType: mimeType,
+      );
+      if (!mounted) return;
+      setState(() {
+        _isExtracting = false;
+        _reportDate = extracted.reportDate;
+        _items = List<LabTestItem>.from(extracted.items);
+        _step = _LabFlowStep.verify;
+      });
+    } on GeminiConfigException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isExtracting = false;
+        _errorMessage = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isExtracting = false;
+        _errorMessage =
+            'Could not extract report data right now. You can add rows manually or try again.';
+      });
     }
   }
 
-  void _showPrivacyDisclaimerDialog({ReportType? targetType}) {
-    showDialog(
+  void _showConsultDialog(String title, String message) {
+    showDialog<void>(
       context: context,
-      barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        contentPadding: const EdgeInsets.fromLTRB(22, 16, 22, 16),
-        title: Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.softLavender.withValues(alpha: 0.5),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.shield_outlined,
-                color: AppColors.softPurple,
-                size: 32,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Before you upload your report',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.outfit(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textDark,
-              ),
-            ),
-          ],
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Please remove or hide your personal information from the report before uploading.',
-                style: GoogleFonts.inter(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.deepRose,
-                  height: 1.35,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Before uploading a medical report, please hide, crop, or remove personal details such as:',
-                style: GoogleFonts.inter(
-                  fontSize: 13,
-                  color: AppColors.textDark,
-                  height: 1.35,
-                ),
-              ),
-              const SizedBox(height: 8),
-              _buildBulletItem('Full name'),
-              _buildBulletItem('Phone number'),
-              _buildBulletItem('Email address'),
-              _buildBulletItem('Home/address details'),
-              _buildBulletItem('Patient ID or other identifying information'),
-              _buildBulletItem('Any other information that can directly identify you'),
-              const SizedBox(height: 10),
-              Text(
-                'Only upload the medical information needed for interpretation.',
-                style: GoogleFonts.inter(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textDark,
-                ),
-              ),
-              const Divider(height: 24),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(
-                    Icons.info_outline_rounded,
-                    size: 16,
-                    color: AppColors.textMedium,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'Kyra AI helps simplify health reports and does not replace professional medical advice.',
-                      style: GoogleFonts.inter(
-                        fontSize: 11.5,
-                        color: AppColors.textMedium,
-                        height: 1.3,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          title,
+          style: GoogleFonts.outfit(
+            fontWeight: FontWeight.bold,
+            color: AppColors.textDark,
           ),
         ),
-        actionsPadding: const EdgeInsets.fromLTRB(22, 0, 22, 20),
+        content: Text(
+          message,
+          style: GoogleFonts.inter(fontSize: 14, color: AppColors.textMedium),
+        ),
         actions: [
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                if (targetType == ReportType.pdf) {
-                  _pickPdf();
-                } else if (targetType == ReportType.photo) {
-                  _showPhotoSourceSelector();
-                } else {
-                  _showReportTypeSelector();
-                }
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.softPurple,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-              child: Text(
-                'OK, Continue',
-                style: GoogleFonts.inter(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message, style: GoogleFonts.inter(color: Colors.white)),
-        backgroundColor: AppColors.deepRose,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
-  }
-
-  void _clearSelectedFile() {
-    setState(() {
-      _fileBase64 = null;
-      _fileName = null;
-      _reportType = null;
-      _analysisResult = null;
-      _errorMessage = null;
-    });
-  }
-
-  Widget _buildBulletItem(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('• ', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.softPurple)),
-          Expanded(
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
             child: Text(
-              text,
-              style: GoogleFonts.inter(fontSize: 12.5, color: AppColors.textMedium),
+              'OK',
+              style: GoogleFonts.inter(
+                fontWeight: FontWeight.bold,
+                color: AppColors.softPurple,
+              ),
             ),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _confirmSafetyAndShowPlan() async {
+    final safety = LabSafetyAnswers(
+      pregnancyStatus: _pregnancyStatus,
+      hasHeartBpSugarProblem: _hasHeartBpSugar,
+      heartBpSugarClearedByDoctor: _heartCleared,
+      hasInjury: _hasInjury,
+      injuryClearedByDoctor: _injuryCleared,
+      medicines: _medicinesController.text.trim(),
+      foodAllergies: _selectedAllergies.toList(),
+      foodPreference: _foodPreference,
+      hasEatingDisorderHistory: _hasEatingDisorderHistory,
+      doctorAdvisedPlan: _doctorAdvisedPlan,
+      dietAdvised: _dietAdvised,
+      exerciseAdvised: _exerciseAdvised,
+    );
+
+    final hasVeryAbnormal =
+        _items.any((e) => e.status == RangeStatus.veryAbnormal);
+
+    final plan = FixedWellnessPlans.resolve(
+      isUnder18: _isUnder18,
+      safety: safety,
+      hasVeryAbnormal: hasVeryAbnormal,
+    );
+
+    final uid = ref.read(authNotifierProvider).user?.id;
+    if (uid != null && uid.isNotEmpty) {
+      setState(() => _isSaving = true);
+      try {
+        final report = ConfirmedLabReport(
+          id: 'rep_${DateTime.now().millisecondsSinceEpoch}',
+          userId: uid,
+          fileName: _fileName.isEmpty ? 'Lab Report' : _fileName,
+          reportDate: _reportDate,
+          consentGiven: _consentGiven,
+          items: _items,
+          safetyAnswers: safety,
+          createdAt: DateTime.now(),
+        );
+        await ref.read(labReportRepositoryProvider).saveConfirmedReport(report);
+      } finally {
+        if (mounted) setState(() => _isSaving = false);
+      }
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _resolvedPlan = plan;
+      _step = _LabFlowStep.plan;
+    });
+
+    if (plan.showPregnancyDoctorPopupOnly) {
+      _showConsultDialog(
+        'Please consult your doctor',
+        'Because pregnancy is marked Yes or Not sure, please consult your doctor before following any diet or exercise plan.',
+      );
+    } else if (plan.showConsultDoctorPopup) {
+      _showConsultDialog(
+        'Please consult your doctor',
+        'Please consult your doctor before starting a diet or exercise plan.',
+      );
+    } else if (plan.dietConsultPopup || plan.exerciseConsultPopup) {
+      final parts = <String>[
+        if (plan.dietConsultPopup) 'diet',
+        if (plan.exerciseConsultPopup) 'exercise',
+      ].join(' and ');
+      _showConsultDialog(
+        'Please consult your doctor',
+        'Since you selected "Not sure" for $parts, please consult your doctor for guidance on that part.',
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final under18 = _isUnder18;
+    final savedReportsAsync = ref.watch(confirmedReportsProvider);
+
     return Scaffold(
       backgroundColor: AppColors.creamWhite,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        centerTitle: true,
+        leading: IconButton(
+          onPressed: () {
+            if (_step == _LabFlowStep.upload) {
+              Navigator.pop(context);
+            } else {
+              setState(() {
+                _step = _LabFlowStep.values[_step.index - 1];
+              });
+            }
+          },
+          icon: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: AppColors.textDark,
+            size: 20,
+          ),
+        ),
         title: Text(
           'Lab Report Interpreter',
+          style: GoogleFonts.outfit(
+            fontWeight: FontWeight.bold,
+            color: AppColors.textDark,
+          ),
+        ),
+      ),
+      body: SafeArea(
+        child: under18
+            ? _buildUnder18Blocked()
+            : SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (_errorMessage != null) ...[
+                      _buildErrorBanner(_errorMessage!),
+                      const SizedBox(height: 16),
+                    ],
+                    if (_step == _LabFlowStep.upload)
+                      _buildUploadStep(savedReportsAsync),
+                    if (_step == _LabFlowStep.verify) _buildVerifyStep(),
+                    if (_step == _LabFlowStep.summaryAndSafety)
+                      _buildSummaryAndSafetyStep(),
+                    if (_step == _LabFlowStep.plan) _buildPlanStep(),
+                  ],
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _buildUnder18Blocked() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: AppColors.pureWhite,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: AppColors.softPurple.withValues(alpha: 0.2),
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.shield_outlined,
+                size: 48,
+                color: AppColors.softPurple,
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Feature unavailable under 18',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.outfit(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textDark,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'AI lab report analysis and wellness plans are not available for users under 18. Please review your lab reports directly with your parent/guardian and your doctor.',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.inter(
+                  fontSize: 13.5,
+                  color: AppColors.textMedium,
+                  height: 1.45,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildErrorBanner(String message) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.deepRose.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.deepRose.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.error_outline_rounded, color: AppColors.deepRose),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: GoogleFonts.inter(
+                fontSize: 13,
+                color: AppColors.deepRose,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUploadStep(
+    AsyncValue<List<ConfirmedLabReport>> savedReportsAsync,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '1. Upload Your Lab Report',
+          style: GoogleFonts.outfit(
+            fontSize: 22,
+            fontWeight: FontWeight.bold,
+            color: AppColors.textDark,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Upload a PDF or photo of your lab report. Only you can read or delete your reports.',
+          style: GoogleFonts.inter(
+            fontSize: 13.5,
+            color: AppColors.textMedium,
+          ),
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.pureWhite,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppColors.borderGrey),
+          ),
+          child: CheckboxListTile(
+            value: _consentGiven,
+            onChanged: (v) => setState(() => _consentGiven = v ?? false),
+            activeColor: AppColors.softPurple,
+            controlAffinity: ListTileControlAffinity.leading,
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              'I consent to upload this lab report so values can be extracted for my review and saved privately to my account.',
+              style: GoogleFonts.inter(
+                fontSize: 13,
+                color: AppColors.textDark,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        if (_isExtracting)
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: CircularProgressIndicator(color: AppColors.softPurple),
+            ),
+          )
+        else ...[
+          _gradientButton(
+            label: 'Upload PDF Report',
+            enabled: _consentGiven,
+            onPressed: _pickPdf,
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: OutlinedButton.icon(
+              onPressed:
+                  _consentGiven ? () => _pickPhoto(ImageSource.gallery) : null,
+              icon: const Icon(Icons.photo_library_outlined),
+              label: const Text('Upload Photo of Report'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.softPurple,
+                side: const BorderSide(color: AppColors.softPurple),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                ),
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 24),
+        Text(
+          'Your Saved Reports',
+          style: GoogleFonts.outfit(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: AppColors.textDark,
+          ),
+        ),
+        const SizedBox(height: 10),
+        savedReportsAsync.when(
+          loading: () => const Center(
+            child: CircularProgressIndicator(color: AppColors.softPurple),
+          ),
+          error: (_, _) => Text(
+            'Unable to load saved reports.',
+            style: GoogleFonts.inter(fontSize: 13, color: AppColors.textMedium),
+          ),
+          data: (reports) {
+            if (reports.isEmpty) {
+              return Text(
+                'No confirmed reports saved yet.',
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  color: AppColors.textMedium,
+                ),
+              );
+            }
+            return Column(
+              children: reports.map((r) {
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.pureWhite,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.borderGrey),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.description_outlined,
+                        color: AppColors.softPurple,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              r.fileName,
+                              style: GoogleFonts.inter(
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textDark,
+                              ),
+                            ),
+                            Text(
+                              '${r.items.length} tests${r.reportDate != null ? ' • ${r.reportDate}' : ''}',
+                              style: GoogleFonts.inter(
+                                fontSize: 12,
+                                color: AppColors.textMedium,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Delete report',
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
+                          color: AppColors.deepRose,
+                        ),
+                        onPressed: () {
+                          ref
+                              .read(labReportRepositoryProvider)
+                              .deleteReport(r.id, r.userId);
+                        },
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildVerifyStep() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '2. Verify Extracted Values',
+          style: GoogleFonts.outfit(
+            fontSize: 22,
+            fontWeight: FontWeight.bold,
+            color: AppColors.textDark,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Please check each test name, value, unit, range, and date carefully. Unprinted ranges remain blank.',
+          style: GoogleFonts.inter(fontSize: 13.5, color: AppColors.textMedium),
+        ),
+        const SizedBox(height: 16),
+        if (_items.isEmpty)
+          Text(
+            'No rows were extracted. Tap "Add test row" to enter values manually.',
+            style: GoogleFonts.inter(fontSize: 13, color: AppColors.textMedium),
+          ),
+        ...List.generate(_items.length, (i) {
+          final item = _items[i];
+          return Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.pureWhite,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: AppColors.borderGrey),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        item.testName,
+                        style: GoogleFonts.outfit(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textDark,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline,
+                          color: AppColors.deepRose, size: 20),
+                      onPressed: () => setState(() => _items.removeAt(i)),
+                    ),
+                  ],
+                ),
+                Text(
+                  'Value: ${item.rawValue.isEmpty ? 'Not printed' : item.rawValue} ${item.unit}',
+                  style: GoogleFonts.inter(
+                    fontSize: 13,
+                    color: AppColors.textDark,
+                  ),
+                ),
+                Text(
+                  'Range: ${item.rangeText.isEmpty ? 'Not provided (Cannot assess)' : item.rangeText}',
+                  style: GoogleFonts.inter(
+                    fontSize: 12.5,
+                    color: AppColors.textMedium,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }),
+        const SizedBox(height: 16),
+        _gradientButton(
+          label: 'Confirm & See Summary',
+          enabled: _items.isNotEmpty,
+          onPressed: () => setState(() => _step = _LabFlowStep.summaryAndSafety),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSummaryAndSafetyStep() {
+    final hasVeryAbnormal =
+        _items.any((e) => e.status == RangeStatus.veryAbnormal);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (hasVeryAbnormal) ...[
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            margin: const EdgeInsets.only(bottom: 16),
+            decoration: BoxDecoration(
+              color: AppColors.deepRose.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.deepRose),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.warning_amber_rounded,
+                    color: AppColors.deepRose),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'See your doctor soon — one or more values are very abnormal.',
+                    style: GoogleFonts.inter(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.deepRose,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        Text(
+          'According to this report',
+          style: GoogleFonts.outfit(
+            fontSize: 22,
+            fontWeight: FontWeight.bold,
+            color: AppColors.textDark,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Values are compared in code only against this report\'s own printed range. This is not a diagnosis.',
+          style: GoogleFonts.inter(fontSize: 13, color: AppColors.textMedium),
+        ),
+        const SizedBox(height: 12),
+        ..._items.map((item) {
+          final status = item.status;
+          final Color badgeColor = switch (status) {
+            RangeStatus.veryAbnormal => AppColors.deepRose,
+            RangeStatus.high || RangeStatus.low => Colors.orange.shade800,
+            RangeStatus.normal => AppColors.confirmedGreen,
+            RangeStatus.cannotAssess => AppColors.textMedium,
+          };
+          return Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.pureWhite,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.borderGrey),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    '${item.testName}: ${item.rawValue} ${item.unit}',
+                    style: GoogleFonts.inter(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                ),
+                Text(
+                  item.summaryLabel,
+                  style: GoogleFonts.inter(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.bold,
+                    color: badgeColor,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }),
+        const SizedBox(height: 22),
+        Text(
+          '4. Safety Questions',
           style: GoogleFonts.outfit(
             fontSize: 20,
             fontWeight: FontWeight.bold,
             color: AppColors.textDark,
           ),
         ),
-        iconTheme: const IconThemeData(color: AppColors.textDark),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        const SizedBox(height: 12),
+        _choiceGroup(
+          label: 'Are you pregnant?',
+          options: const ['No', 'Yes', 'Not sure'],
+          selected: _pregnancyStatus,
+          onSelect: (v) => setState(() => _pregnancyStatus = v),
+        ),
+        SwitchListTile(
+          value: _hasHeartBpSugar,
+          onChanged: (v) => setState(() {
+            _hasHeartBpSugar = v;
+            if (!v) _heartCleared = false;
+          }),
+          activeThumbColor: AppColors.softPurple,
+          title: const Text('Heart, BP, or blood sugar problem?'),
+        ),
+        if (_hasHeartBpSugar)
+          CheckboxListTile(
+            value: _heartCleared,
+            onChanged: (v) => setState(() => _heartCleared = v ?? false),
+            title: const Text('My doctor has cleared me for exercise'),
+          ),
+        SwitchListTile(
+          value: _hasInjury,
+          onChanged: (v) => setState(() {
+            _hasInjury = v;
+            if (!v) _injuryCleared = false;
+          }),
+          activeThumbColor: AppColors.softPurple,
+          title: const Text('Current injury or physical limitation?'),
+        ),
+        if (_hasInjury)
+          CheckboxListTile(
+            value: _injuryCleared,
+            onChanged: (v) => setState(() => _injuryCleared = v ?? false),
+            title: const Text('My doctor has cleared this injury for exercise'),
+          ),
+        SwitchListTile(
+          value: _hasEatingDisorderHistory,
+          onChanged: (v) => setState(() => _hasEatingDisorderHistory = v),
+          activeThumbColor: AppColors.softPurple,
+          title: const Text('History of an eating disorder?'),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _medicinesController,
+          decoration: InputDecoration(
+            labelText: 'Current medicines (optional)',
+            filled: true,
+            fillColor: AppColors.pureWhite,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+        ),
+        const SizedBox(height: 12),
+        _choiceGroup(
+          label: 'Food preference',
+          options: const ['Vegetarian', 'Non-vegetarian'],
+          selected: _foodPreference,
+          onSelect: (v) => setState(() => _foodPreference = v),
+        ),
+        Text(
+          'Food allergies',
+          style: GoogleFonts.inter(fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          children: FixedWellnessPlans.commonAllergies.map((allergy) {
+            final selected = _selectedAllergies.contains(allergy);
+            return FilterChip(
+              label: Text(allergy),
+              selected: selected,
+              selectedColor: AppColors.softLavender,
+              onSelected: (v) => setState(() {
+                if (v) {
+                  _selectedAllergies.add(allergy);
+                } else {
+                  _selectedAllergies.remove(allergy);
+                }
+              }),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'Has your doctor advised you to follow a diet and exercise plan?',
+          style: GoogleFonts.inter(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: AppColors.textDark,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
           children: [
-            // Attached Report Preview Card
-            if (_fileBase64 != null) ...[
+            Expanded(
+              child: ChoiceChip(
+                label: const Center(child: Text('Yes')),
+                selected: _doctorAdvisedPlan == true,
+                selectedColor: AppColors.softLavender,
+                onSelected: (_) => setState(() => _doctorAdvisedPlan = true),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: ChoiceChip(
+                label: const Center(child: Text('No')),
+                selected: _doctorAdvisedPlan == false,
+                selectedColor: AppColors.softLavender,
+                onSelected: (_) => setState(() => _doctorAdvisedPlan = false),
+              ),
+            ),
+          ],
+        ),
+        if (_doctorAdvisedPlan == true) ...[
+          const SizedBox(height: 16),
+          _choiceGroup(
+            label: 'a) Diet advised by your doctor',
+            options: FixedWellnessPlans.dietOptions,
+            selected: _dietAdvised,
+            onSelect: (v) => setState(() => _dietAdvised = v),
+          ),
+          _choiceGroup(
+            label: 'b) Exercise advised by your doctor',
+            options: FixedWellnessPlans.exerciseOptions,
+            selected: _exerciseAdvised,
+            onSelect: (v) => setState(() => _exerciseAdvised = v),
+          ),
+        ],
+        const SizedBox(height: 20),
+        _gradientButton(
+          label: _isSaving ? 'Saving...' : 'Continue to Plan',
+          enabled: _doctorAdvisedPlan != null && !_isSaving,
+          onPressed: _confirmSafetyAndShowPlan,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPlanStep() {
+    final plan = _resolvedPlan;
+    if (plan == null) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (plan.showSeeDoctorSoonBanner)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            margin: const EdgeInsets.only(bottom: 16),
+            decoration: BoxDecoration(
+              color: AppColors.deepRose.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.deepRose),
+            ),
+            child: Text(
+              'See your doctor soon — only gentle options are shown.',
+              style: GoogleFonts.inter(
+                fontWeight: FontWeight.bold,
+                color: AppColors.deepRose,
+              ),
+            ),
+          ),
+        if (plan.showPregnancyDoctorPopupOnly || plan.showConsultDoctorPopup)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: AppColors.pureWhite,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.softPurple),
+            ),
+            child: Text(
+              'Please consult your doctor. No diet or exercise plan is shown.',
+              style: GoogleFonts.inter(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textDark,
+              ),
+            ),
+          ),
+        if (plan.dietHoldMessage != null) ...[
+          _holdCard(plan.dietHoldMessage!),
+          const SizedBox(height: 12),
+        ],
+        if (plan.dietConsultPopup) ...[
+          _holdCard('Diet plan paused: Please consult your doctor.'),
+          const SizedBox(height: 12),
+        ],
+        if (plan.dietPlan != null) ...[
+          _planCard(plan.dietPlan!),
+          const SizedBox(height: 14),
+        ],
+        if (plan.exerciseHoldMessage != null) ...[
+          _holdCard(plan.exerciseHoldMessage!),
+          const SizedBox(height: 12),
+        ],
+        if (plan.exerciseConsultPopup) ...[
+          _holdCard('Exercise plan paused: Please consult your doctor.'),
+          const SizedBox(height: 12),
+        ],
+        if (plan.exercisePlan != null) ...[
+          _planCard(plan.exercisePlan!),
+          const SizedBox(height: 14),
+        ],
+        const SizedBox(height: 16),
+        _gradientButton(
+          label: 'Ask Kyra About My Report',
+          enabled: true,
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const KyraAiScreen()),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _holdCard(String text) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.softLavender.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.softPurple.withValues(alpha: 0.3)),
+      ),
+      child: Text(
+        text,
+        style: GoogleFonts.inter(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textDark,
+        ),
+      ),
+    );
+  }
+
+  Widget _planCard(PlanSection section) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.pureWhite,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.borderGrey),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              // Lottie placeholder when Lottie JSON asset is absent
               Container(
-                padding: const EdgeInsets.all(20),
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  color: AppColors.softLavender.withValues(alpha: 0.3),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.softPurple.withValues(alpha: 0.3)),
+                  color: AppColors.softLavender,
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                child: Row(
-                  children: [
-                    if (_reportType == ReportType.photo)
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.memory(
-                          base64Decode(_fileBase64!),
-                          width: 56,
-                          height: 56,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) => Container(
-                            width: 56,
-                            height: 56,
-                            color: AppColors.softLavender,
-                            child: const Icon(Icons.image_not_supported_rounded, color: AppColors.softPurple),
-                          ),
-                        ),
-                      )
-                    else
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: AppColors.deepRose.withValues(alpha: 0.1),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.picture_as_pdf_rounded, color: AppColors.deepRose, size: 36),
-                      ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _fileName ?? (_reportType == ReportType.photo ? 'Photo_Report.png' : 'Document.pdf'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.inter(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
-                              color: AppColors.textDark,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            _reportType == ReportType.photo ? 'Photo Attached' : 'PDF Attached',
-                            style: GoogleFonts.inter(
-                              fontSize: 13,
-                              color: AppColors.textMedium,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded, color: AppColors.textMedium),
-                      tooltip: 'Remove File',
-                      onPressed: _isLoading ? null : _clearSelectedFile,
-                    ),
-                  ],
+                child: const Icon(
+                  Icons.spa_rounded,
+                  color: AppColors.softPurple,
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  section.title,
+                  style: GoogleFonts.outfit(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textDark,
+                  ),
+                ),
+              ),
             ],
-
-            // Main Prompt Banner Container (when no file attached)
-            if (_fileBase64 == null) ...[
-              GestureDetector(
-                onTap: _isLoading ? null : () => _showPrivacyDisclaimerDialog(),
-                child: Container(
-                  height: 220,
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  decoration: BoxDecoration(
-                    color: AppColors.softLavender.withValues(alpha: 0.5),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.softPurple.withValues(alpha: 0.3), width: 2),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: const [
-                          Icon(Icons.picture_as_pdf_rounded, size: 48, color: AppColors.softPurple),
-                          SizedBox(width: 16),
-                          Icon(Icons.photo_library_rounded, size: 48, color: AppColors.softPurple),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Simplify your health reports with Kyra AI',
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.inter(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textDark,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Upload a PDF or Photo of your medical report',
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.inter(
-                          fontSize: 12.5,
-                          color: AppColors.textMedium,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-
-              // Dual Action Buttons: PDF and Photo Upload
-              Row(
+          ),
+          const SizedBox(height: 12),
+          ...section.bullets.map(
+            (b) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  const Text('• ', style: TextStyle(fontWeight: FontWeight.bold)),
                   Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: _isLoading ? null : () => _showPrivacyDisclaimerDialog(targetType: ReportType.pdf),
-                      icon: const Icon(Icons.upload_file_rounded, color: Colors.white),
-                      label: Text('Upload PDF', style: GoogleFonts.inter(fontWeight: FontWeight.bold, color: Colors.white)),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.softPurple,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: _isLoading ? null : () => _showPrivacyDisclaimerDialog(targetType: ReportType.photo),
-                      icon: const Icon(Icons.photo_camera_rounded, color: Colors.white),
-                      label: Text('Upload Photo', style: GoogleFonts.inter(fontWeight: FontWeight.bold, color: Colors.white)),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.softPurple,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    child: Text(
+                      b,
+                      style: GoogleFonts.inter(
+                        fontSize: 13.5,
+                        color: AppColors.textDark,
+                        height: 1.4,
                       ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 32),
-            ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-            // Loading State
-            if (_isLoading)
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 24),
-                  child: Column(
-                    children: [
-                      const CircularProgressIndicator(color: AppColors.softPurple),
-                      const SizedBox(height: 16),
-                      Text(
-                        _reportType == ReportType.photo ? 'Reading photo lab report...' : 'Reading lab results...',
-                        style: GoogleFonts.inter(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.textMedium,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              )
-            // Error Message
-            else if (_errorMessage != null)
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.deepRose.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.deepRose.withValues(alpha: 0.3)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.error_outline_rounded, color: AppColors.deepRose),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        _errorMessage!,
-                        style: GoogleFonts.inter(fontSize: 13.5, color: AppColors.textDark),
-                      ),
-                    ),
-                  ],
-                ),
-              )
-            // Analysis Result Area
-            else if (_analysisResult != null)
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: AppColors.shadowColor,
-                      blurRadius: 10,
-                      offset: Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.medical_information_rounded, color: AppColors.softPurple),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Medical Insight',
-                          style: GoogleFonts.outfit(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.textDark,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const Divider(height: 24),
-                    Text(
-                      _analysisResult!,
-                      style: GoogleFonts.inter(
-                        fontSize: 14,
-                        color: AppColors.textDark,
-                        height: 1.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
+  Widget _choiceGroup({
+    required String label,
+    required List<String> options,
+    required String? selected,
+    required ValueChanged<String> onSelect,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: GoogleFonts.inter(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textDark,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: options.map((opt) {
+              final isSel = selected == opt;
+              return ChoiceChip(
+                label: Text(opt),
+                selected: isSel,
+                selectedColor: AppColors.softLavender,
+                onSelected: (_) => onSelect(opt),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _gradientButton({
+    required String label,
+    required bool enabled,
+    required VoidCallback onPressed,
+  }) {
+    return SizedBox(
+      width: double.infinity,
+      height: 54,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          gradient: enabled ? AppColors.primaryGradient : null,
+          color: enabled ? null : AppColors.softLavender,
+        ),
+        child: ElevatedButton(
+          onPressed: enabled ? onPressed : null,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Colors.transparent,
+            shadowColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+          ),
+          child: Text(
+            label,
+            style: GoogleFonts.inter(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w600,
+              color: enabled ? Colors.white : AppColors.textLight,
+            ),
+          ),
         ),
       ),
     );

@@ -86,7 +86,7 @@ class _KyraAiScreenState extends ConsumerState<KyraAiScreen> {
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      'Connected to Cycle & Health Logs',
+                      'Grounded to your confirmed reports',
                       style: GoogleFonts.inter(
                         fontSize: 10,
                         color: AppColors.textMedium,
@@ -99,6 +99,16 @@ class _KyraAiScreenState extends ConsumerState<KyraAiScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Clear chat history',
+            icon: const Icon(
+              Icons.delete_outline_rounded,
+              color: AppColors.deepRose,
+            ),
+            onPressed: () {
+              ref.read(kyraMessagesProvider.notifier).clearChatHistory();
+            },
+          ),
           IconButton(
             icon: const Icon(
               Icons.document_scanner_outlined,

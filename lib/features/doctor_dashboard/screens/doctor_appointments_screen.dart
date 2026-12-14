@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../doctor/models/appointment.dart';
-import '../../doctor/models/doctor.dart';
 import '../providers/doctor_provider.dart';
 import '../widgets/doctor_appointment_card.dart';
 import '../widgets/doctor_section_widgets.dart';
@@ -45,16 +44,7 @@ class DoctorAppointmentsScreen extends ConsumerWidget {
     final today = ref.watch(todayAppointmentsProvider);
     final upcoming = ref.watch(upcomingAppointmentsProvider);
 
-    // Temporary demo records (UI/testing only), mirroring the Doctor
-    // Dashboard's demo appointments exactly (same patient names, modes, slots
-    // and status values as doctor_home_screen.dart). They are pure UI-only
-    // demo data, never touch the real booking system, and real backend
-    // records are always listed after them.
-    final doctor =
-        ref.watch(currentDoctorProvider).value ?? _fallbackDemoDoctor();
     final upcomingAll = [
-      ..._dummyTodayAppointments(doctor),
-      ..._dummyTomorrowAppointments(doctor),
       ...today,
       ...upcoming,
     ]..sort((a, b) => a.date.compareTo(b.date));
@@ -126,11 +116,7 @@ class DoctorAppointmentHistoryScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final completed = ref.watch(completedAppointmentsProvider);
-    // Temporary demo records (UI/testing only), mirroring the Doctor
-    // Dashboard demo history. Real history always follows.
-    final doctor =
-        ref.watch(currentDoctorProvider).value ?? _fallbackDemoDoctor();
-    final shown = [..._dummyCompletedAppointments(doctor), ...completed];
+    final shown = completed;
 
     return Scaffold(
       backgroundColor: AppColors.creamWhite,
@@ -202,205 +188,4 @@ class _DayGroupLabel extends StatelessWidget {
       ),
     );
   }
-}
-
-// ---------------------------------------------------------------------------
-// Temporary demo appointments (UI/testing only).
-//
-// These mirror the Doctor Dashboard's demo records exactly (same patient
-// names, modes, slots and status values as doctor_home_screen.dart) so both
-// screens show the same demo data. They are never written to Firestore and
-// never touch the real booking system; real backend records are always listed
-// after them.
-// ---------------------------------------------------------------------------
-
-/// Stand-in doctor used when the logged-in doctor's profile is not available
-/// yet, so demo records can still render. Never persisted anywhere.
-Doctor _fallbackDemoDoctor() {
-  return Doctor(
-    id: 'demo_doctor',
-    name: 'Consultant',
-    specialization: '',
-    experience: '',
-    rating: 0,
-    consultationFee: 0,
-    availability: '',
-    mode: ConsultationMode.online,
-    about: '',
-    availableDays: const [],
-    timeSlots: const [],
-  );
-}
-
-/// Demo "today" appointments - the same records as the Doctor Dashboard's
-/// "Today's Appointments" demo data. Always shown at the top of the Upcoming
-/// Appointments section and never persisted.
-List<Appointment> _dummyTodayAppointments(Doctor doctor) {
-  final now = DateTime.now();
-  final createdAt = now.subtract(const Duration(hours: 2));
-  return [
-    Appointment(
-      id: 'demo_today_1',
-      doctor: doctor,
-      mode: ConsultationMode.online,
-      date: now,
-      slot: '09:30 AM',
-      fee: doctor.consultationFee,
-      patientName: 'Aisha Verma',
-      userId: '',
-      createdAt: createdAt,
-      status: AppointmentStatus.confirmed,
-    ),
-    Appointment(
-      id: 'demo_today_2',
-      doctor: doctor,
-      mode: ConsultationMode.offline,
-      date: now,
-      slot: '11:00 AM',
-      fee: doctor.consultationFee,
-      patientName: 'Meera Nair',
-      userId: '',
-      createdAt: createdAt,
-      status: AppointmentStatus.confirmed,
-    ),
-    Appointment(
-      id: 'demo_today_3',
-      doctor: doctor,
-      mode: ConsultationMode.online,
-      date: now,
-      slot: '02:30 PM',
-      fee: doctor.consultationFee,
-      patientName: 'Riya Kapoor',
-      userId: '',
-      createdAt: createdAt,
-      status: AppointmentStatus.confirmed,
-    ),
-    Appointment(
-      id: 'demo_today_4',
-      doctor: doctor,
-      mode: ConsultationMode.offline,
-      date: now,
-      slot: '04:00 PM',
-      fee: doctor.consultationFee,
-      patientName: 'Ananya Iyer',
-      userId: '',
-      createdAt: createdAt,
-      status: AppointmentStatus.confirmed,
-    ),
-  ];
-}
-
-/// Demo "tomorrow" appointments - same patients and style as the dashboard
-/// demo records, but scheduled for tomorrow. Never persisted.
-List<Appointment> _dummyTomorrowAppointments(Doctor doctor) {
-  final tomorrow = DateTime.now().add(const Duration(days: 1));
-  final createdAt = DateTime.now().subtract(const Duration(hours: 3));
-  return [
-    Appointment(
-      id: 'demo_tomorrow_1',
-      doctor: doctor,
-      mode: ConsultationMode.online,
-      date: tomorrow,
-      slot: '10:00 AM',
-      fee: doctor.consultationFee,
-      patientName: 'Ananya Iyer',
-      userId: '',
-      createdAt: createdAt,
-      status: AppointmentStatus.confirmed,
-    ),
-    Appointment(
-      id: 'demo_tomorrow_2',
-      doctor: doctor,
-      mode: ConsultationMode.offline,
-      date: tomorrow,
-      slot: '12:15 PM',
-      fee: doctor.consultationFee,
-      patientName: 'Tanvi Desai',
-      userId: '',
-      createdAt: createdAt,
-      status: AppointmentStatus.confirmed,
-    ),
-    Appointment(
-      id: 'demo_tomorrow_3',
-      doctor: doctor,
-      mode: ConsultationMode.online,
-      date: tomorrow,
-      slot: '03:00 PM',
-      fee: doctor.consultationFee,
-      patientName: 'Divya Menon',
-      userId: '',
-      createdAt: createdAt,
-      status: AppointmentStatus.confirmed,
-    ),
-    Appointment(
-      id: 'demo_tomorrow_4',
-      doctor: doctor,
-      mode: ConsultationMode.offline,
-      date: tomorrow,
-      slot: '05:30 PM',
-      fee: doctor.consultationFee,
-      patientName: 'Sneha Pillai',
-      userId: '',
-      createdAt: createdAt,
-      status: AppointmentStatus.confirmed,
-    ),
-  ];
-}
-
-/// Demo completed appointments - the same records as the Doctor Dashboard's
-/// "Completed Today" demo data. Always shown at the top of the History list
-/// and never persisted.
-List<Appointment> _dummyCompletedAppointments(Doctor doctor) {
-  final now = DateTime.now();
-  final createdAt = now.subtract(const Duration(hours: 4));
-  return [
-    Appointment(
-      id: 'demo_completed_1',
-      doctor: doctor,
-      mode: ConsultationMode.online,
-      date: now,
-      slot: '08:15 AM',
-      fee: doctor.consultationFee,
-      patientName: 'Kavya Rao',
-      userId: '',
-      createdAt: createdAt,
-      status: AppointmentStatus.completed,
-    ),
-    Appointment(
-      id: 'demo_completed_2',
-      doctor: doctor,
-      mode: ConsultationMode.offline,
-      date: now,
-      slot: '09:00 AM',
-      fee: doctor.consultationFee,
-      patientName: 'Sneha Pillai',
-      userId: '',
-      createdAt: createdAt,
-      status: AppointmentStatus.completed,
-    ),
-    Appointment(
-      id: 'demo_completed_3',
-      doctor: doctor,
-      mode: ConsultationMode.online,
-      date: now,
-      slot: '10:30 AM',
-      fee: doctor.consultationFee,
-      patientName: 'Tanvi Desai',
-      userId: '',
-      createdAt: createdAt,
-      status: AppointmentStatus.completed,
-    ),
-    Appointment(
-      id: 'demo_completed_4',
-      doctor: doctor,
-      mode: ConsultationMode.offline,
-      date: now,
-      slot: '11:45 AM',
-      fee: doctor.consultationFee,
-      patientName: 'Divya Menon',
-      userId: '',
-      createdAt: createdAt,
-      status: AppointmentStatus.completed,
-    ),
-  ];
 }

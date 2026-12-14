@@ -7,6 +7,8 @@ import '../../auth/providers/auth_provider.dart';
 class OnboardingState {
   final UserRole selectedRole;
   final String userName;
+  final String phoneNumber;
+  final String email;
   final PcosDiagnosisStatus? diagnosisStatus;
   final String? diagnosedBy;
   final String? diagnosisTimeframe;
@@ -48,6 +50,8 @@ class OnboardingState {
   const OnboardingState({
     this.selectedRole = UserRole.user,
     this.userName = '',
+    this.phoneNumber = '',
+    this.email = '',
     this.diagnosisStatus,
     this.diagnosedBy,
     this.diagnosisTimeframe,
@@ -90,7 +94,9 @@ class OnboardingState {
   OnboardingState copyWith({
     UserRole? selectedRole,
     String? userName,
-    PcosDiagnosisStatus? diagnosisStatus,
+    String? phoneNumber,
+    String? email,
+    Object? diagnosisStatus = _unset,
     Object? diagnosedBy = _unset,
     Object? diagnosisTimeframe = _unset,
     Object? medicationStatus = _unset,
@@ -131,7 +137,11 @@ class OnboardingState {
     return OnboardingState(
       selectedRole: selectedRole ?? this.selectedRole,
       userName: userName ?? this.userName,
-      diagnosisStatus: diagnosisStatus ?? this.diagnosisStatus,
+      phoneNumber: phoneNumber ?? this.phoneNumber,
+      email: email ?? this.email,
+      diagnosisStatus: identical(diagnosisStatus, _unset)
+          ? this.diagnosisStatus
+          : diagnosisStatus as PcosDiagnosisStatus?,
       diagnosedBy: identical(diagnosedBy, _unset)
           ? this.diagnosedBy
           : diagnosedBy as String?,
@@ -249,9 +259,83 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
     state = state.copyWith(userName: name.trim());
   }
 
+  void setPhoneNumber(String phone) {
+    state = state.copyWith(phoneNumber: phone.trim());
+  }
+
+  void setEmail(String email) {
+    state = state.copyWith(email: email.trim());
+  }
+
   void setDiagnosisStatus(PcosDiagnosisStatus status) {
     state = state.copyWith(diagnosisStatus: status);
   }
+
+  void clearDiagnosisStatus() {
+    state = state.copyWith(diagnosisStatus: null);
+  }
+
+  void clearBasicInfo() {
+    state = state.copyWith(
+      ageRange: null,
+      heightCm: null,
+      weightKg: null,
+      bmi: null,
+    );
+  }
+
+  void clearDiagnosedBy() => state = state.copyWith(diagnosedBy: null);
+  void clearDiagnosisTimeframe() =>
+      state = state.copyWith(diagnosisTimeframe: null);
+  void clearMedicationStatus() => state = state.copyWith(
+        medicationStatus: null,
+        medicationDetails: null,
+      );
+  void clearCurrentConcerns() => state = state.copyWith(
+        currentConcerns: const [],
+        otherConcern: null,
+      );
+  void clearPeriodRegularity() => state = state.copyWith(
+        periodRegularity: null,
+        averageCycleLengthDays: null,
+      );
+  void clearRecentSymptomChange() =>
+      state = state.copyWith(recentSymptomChange: null);
+  void clearLabReportAvailability() => state = state.copyWith(
+        labReportAvailability: null,
+        labReports: const [],
+      );
+  void clearPrimaryGoal() => state = state.copyWith(primaryGoal: null);
+
+  void clearPeriodRegularityRisk() =>
+      state = state.copyWith(periodRegularityRisk: null);
+  void clearTypicalCycleLength() =>
+      state = state.copyWith(typicalCycleLength: null);
+  void clearPeriodGap90Days() => state = state.copyWith(periodGap90Days: null);
+  void clearPeriodChangeHistory() =>
+      state = state.copyWith(periodChangeHistory: null);
+  void clearFacialBodyHairGrowth() =>
+      state = state.copyWith(facialBodyHairGrowth: null);
+  void clearAcneSeverity() => state = state.copyWith(acneSeverity: null);
+  void clearScalpHairThinning() =>
+      state = state.copyWith(scalpHairThinning: null);
+  void clearRecentWeightChange() =>
+      state = state.copyWith(recentWeightChange: null);
+  void clearFamilyConditions() =>
+      state = state.copyWith(familyConditions: const []);
+  void clearMetabolicConditions() =>
+      state = state.copyWith(diagnosedMetabolicConditions: const []);
+  void clearPhysicalActivity() =>
+      state = state.copyWith(physicalActivity: null);
+  void clearSleepDuration() => state = state.copyWith(sleepDuration: null);
+  void clearStressLevel() => state = state.copyWith(stressLevel: null);
+  void clearPregnancyStatus() => state = state.copyWith(pregnancyStatus: null);
+  void clearReproductiveContext() =>
+      state = state.copyWith(reproductiveContext: const []);
+  void clearMenstrualAffectingCondition() => state = state.copyWith(
+        menstrualAffectingCondition: null,
+        menstrualAffectingConditionDetails: null,
+      );
 
   void setDiagnosedBy(String value) =>
       state = state.copyWith(diagnosedBy: value);
@@ -479,6 +563,10 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
         username: state.userName.isNotEmpty
             ? state.userName
             : currentProfile.username,
+        email: state.email.isNotEmpty ? state.email : currentProfile.email,
+        phone: state.phoneNumber.isNotEmpty
+            ? state.phoneNumber
+            : currentProfile.phone,
         role: state.selectedRole,
         diagnosisStatus:
             state.diagnosisStatus ?? PcosDiagnosisStatus.preferNotToSay,
@@ -551,6 +639,12 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
       );
       return false;
     }
+  }
+
+  /// Skip all remaining onboarding questions: keeps answers already saved,
+  /// marks onboarding as completed/skipped, and persists to Firestore.
+  Future<bool> skipAllOnboarding() async {
+    return completeOnboarding();
   }
 
   void reset() {

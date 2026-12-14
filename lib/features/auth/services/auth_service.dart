@@ -387,17 +387,15 @@ class AuthService {
 
   Future<UserProfile> createOrGetProfile(AppUser user) async {
     final firestore = Backend.firestore;
-    if (firestore != null) {
-      try {
-        final docRef = firestore.collection('users').doc(user.id);
-        final doc = await docRef.get();
+    if (firestore == null) {
+      throw StateError('Firebase Firestore is not initialized.');
+    }
 
-        if (doc.exists) {
-          return UserProfile.fromMap(Map<String, dynamic>.from(doc.data()!));
-        }
-      } catch (e) {
-        debugPrint('Error fetching profile from Firestore users/${user.id}: $e');
-      }
+    final docRef = firestore.collection('users').doc(user.id);
+    final doc = await docRef.get();
+
+    if (doc.exists && doc.data() != null) {
+      return UserProfile.fromMap(Map<String, dynamic>.from(doc.data()!));
     }
 
     final String fallbackName = user.displayName ??
@@ -411,19 +409,13 @@ class AuthService {
       'email': user.email,
       'phone': user.phone,
       'avatar_url': user.photoUrl ?? '',
+      'role': 'user',
       'onboarding_completed': false,
       'created_at': DateTime.now().toIso8601String(),
       'updated_at': DateTime.now().toIso8601String(),
     };
 
-    if (firestore != null) {
-      try {
-        await firestore.collection('users').doc(user.id).set(newProfileMap);
-      } catch (e) {
-        debugPrint('Note: Profile insert to Firestore users/${user.id}: $e');
-      }
-    }
-
+    await docRef.set(newProfileMap);
     return UserProfile.fromMap(newProfileMap);
   }
 
@@ -441,6 +433,21 @@ class AuthService {
       debugPrint('Note: Profile upsert to Firestore users/${profile.id}: $e');
       rethrow;
     }
+  }
+
+  String formatProfileError(Object error) {
+    if (error is FirebaseException) {
+      switch (error.code) {
+        case 'permission-denied':
+          return 'Permission denied while accessing your profile. Please sign out and sign in again.';
+        case 'unavailable':
+        case 'network-request-failed':
+          return 'Unable to connect to the server. Please check your internet connection and retry.';
+        default:
+          return error.message ?? 'Failed to sync your profile (${error.code}).';
+      }
+    }
+    return 'Unable to load your profile. Please try again.';
   }
 
   // -------------------------------------------------------------------------

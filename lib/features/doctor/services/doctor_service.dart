@@ -159,19 +159,18 @@ class DoctorService {
       'requestedAt': FieldValue.serverTimestamp(),
     });
 
-    // Generate and store the AI Health Summary
-    final aiSummary = AISummaryService.generateMockSummary(
-      patientName: patientName,
-      doctorName: doctorName,
-      reasonForVisit: 'General Consultation',
-    );
-
+    // Store an empty consultation summary shell so real patient notes can be populated.
     await _db
         .collection('users')
         .doc(userId)
         .collection('health_summaries')
         .doc(appointmentId)
-        .set(aiSummary);
+        .set({
+      'patientName': patientName,
+      'doctorName': doctorName,
+      'reasonForConsultation': 'General Consultation',
+      'createdAt': FieldValue.serverTimestamp(),
+    });
 
     // Create the secure Chat Document
     await _db.collection('chats').doc(appointmentId).set({
@@ -353,20 +352,6 @@ class DoctorService {
       list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return list;
     });
-  }
-
-  // Fallback seeder method to mock data if Firestore is empty
-  Future<void> seedMockDoctors(List<Doctor> fallbackDoctors) async {
-    try {
-      debugPrint('[DoctorService] Forcibly seeding ${fallbackDoctors.length} mock doctors...');
-      for (var doctor in fallbackDoctors) {
-        await _db.collection('doctors').doc(doctor.id).set(doctor.toMap());
-      }
-      debugPrint('[DoctorService] Seeding complete.');
-    } catch (e) {
-      debugPrint('[DoctorService] Error seeding mock doctors: $e');
-      rethrow;
-    }
   }
 
   // ---------------------------------------------------------------------------

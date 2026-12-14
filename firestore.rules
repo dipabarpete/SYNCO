@@ -21,6 +21,15 @@ service cloud.firestore {
       match /notifications/{notificationId} {
         allow write: if isAuthenticated();
       }
+
+      // Lab reports and Kyra AI chats: strictly private to the owning user only.
+      match /lab_reports/{reportId} {
+        allow read, write, delete: if isOwner(userId);
+      }
+
+      match /kyra_chats/{messageId} {
+        allow read, write, delete: if isOwner(userId);
+      }
       
       
       // Allow access to all subcollections (period_logs, symptom_logs, etc)

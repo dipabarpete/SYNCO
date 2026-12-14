@@ -6,13 +6,17 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../core/backend.dart';
+import '../core/gemini_service.dart';
 import '../core/services/notification_service.dart';
 import '../features/pink_corner/services/pink_corner_service.dart';
 import '../features/doctor/models/doctor.dart';
 import '../features/doctor/models/appointment.dart';
 import '../features/doctor/models/doctor_review.dart';
 import '../features/doctor/services/doctor_service.dart';
+import '../features/kyra/models/lab_report_models.dart';
 import '../features/kyra/services/kyra_api_service.dart';
+import '../features/kyra/services/lab_report_repository.dart';
+import '../features/onboarding/providers/onboarding_provider.dart';
 import '../models/user_profile.dart';
 import '../models/health_metrics.dart';
 import '../models/cycle_data.dart';
@@ -354,7 +358,7 @@ class RemindersNotifier extends StateNotifier<List<ReminderItem>> {
       _notificationIds.clear();
       _userId = newUserId;
       if (_userId == null) {
-        _restoreDemoReminders();
+        state = [];
       } else {
         _loadFromBackend();
       }
@@ -366,7 +370,7 @@ class RemindersNotifier extends StateNotifier<List<ReminderItem>> {
 
   Future<void> _initialize() async {
     if (_userId == null) {
-      _restoreDemoReminders();
+      state = [];
     } else {
       await _loadFromBackend();
     }
@@ -390,7 +394,7 @@ class RemindersNotifier extends StateNotifier<List<ReminderItem>> {
     final uid = _userId;
     final firestore = Backend.firestore;
     if (uid == null || firestore == null) {
-      _restoreDemoReminders();
+      state = [];
       return;
     }
 
@@ -418,9 +422,6 @@ class RemindersNotifier extends StateNotifier<List<ReminderItem>> {
       }
     } catch (e) {
       debugPrint('[Reminders] Failed to load reminders: $e');
-      if (mounted && state.isEmpty) {
-        _restoreDemoReminders();
-      }
     }
   }
 
@@ -531,75 +532,6 @@ class RemindersNotifier extends StateNotifier<List<ReminderItem>> {
   // -------------------------------------------------------------------------
   // NOTIFICATION SCHEDULING
   // -------------------------------------------------------------------------
-
-  void _restoreDemoReminders() {
-    state = _demoReminders();
-    for (final r in state) {
-      if (r.isEnabled) {
-        unawaited(_scheduleReminder(r));
-      }
-    }
-  }
-
-  /// Placeholder reminders shown only when no user is signed in or when the
-  /// backend is unavailable (demo/preview mode). Never persisted.
-  List<ReminderItem> _demoReminders() {
-    return [
-      ReminderItem(
-        id: 'rem_1',
-        title: 'Period Expected',
-        category: 'Period',
-        subtitle: 'May 28, 2026',
-        colorKey: 'Pink',
-        isEnabled: true,
-      ),
-      ReminderItem(
-        id: 'rem_2',
-        title: 'Drink 2.5L Water',
-        category: 'Water',
-        subtitle: 'Daily Goal',
-        reminderTimes: const [TimeOfDay(hour: 10, minute: 30)],
-        colorKey: 'Blue',
-        isEnabled: true,
-      ),
-      ReminderItem(
-        id: 'rem_3',
-        title: 'Take Supplements',
-        category: 'Medicine',
-        subtitle: 'After Breakfast',
-        reminderTimes: const [TimeOfDay(hour: 13, minute: 0)],
-        colorKey: 'Purple',
-        isEnabled: true,
-      ),
-      ReminderItem(
-        id: 'rem_4',
-        title: 'Evening Walk',
-        category: 'Exercise',
-        subtitle: '30 mins activity',
-        reminderTimes: const [TimeOfDay(hour: 18, minute: 0)],
-        colorKey: 'Peach',
-        isEnabled: true,
-      ),
-      ReminderItem(
-        id: 'rem_5',
-        title: 'Sleep Reminder',
-        category: 'Sleep',
-        subtitle: 'Wind down time',
-        reminderTimes: const [TimeOfDay(hour: 22, minute: 30)],
-        colorKey: 'Purple',
-        isEnabled: false,
-      ),
-      ReminderItem(
-        id: 'rem_6',
-        title: 'Log Daily Health',
-        category: 'Health',
-        subtitle: 'Update your wellness tracker',
-        reminderTimes: const [TimeOfDay(hour: 20, minute: 0)],
-        colorKey: 'Pink',
-        isEnabled: true,
-      ),
-    ];
-  }
 
   /// Schedules all notifications for [reminder], cancelling any previously
   /// scheduled notifications for it first. Returns false when the user has
@@ -1228,6 +1160,18 @@ final previous = state.firstWhere(
   }
 }
 
+final labReportRepositoryProvider = Provider<LabReportRepository>((ref) {
+  return LabReportRepository();
+});
+
+final confirmedReportsProvider = StreamProvider<List<ConfirmedLabReport>>((ref) {
+  final uid = ref.watch(authNotifierProvider).user?.id;
+  if (uid == null || uid.isEmpty) {
+    return Stream.value(const []);
+  }
+  return ref.read(labReportRepositoryProvider).streamConfirmedReports(uid);
+});
+
 // Kyra API Service Provider
 final kyraApiServiceProvider = Provider<KyraApiService>((ref) {
   return KyraApiService();
@@ -1244,27 +1188,58 @@ final kyraMessagesProvider = StateNotifierProvider<KyraNotifier, List<KyraMessag
 class KyraNotifier extends StateNotifier<List<KyraMessage>> {
   final Ref ref;
 
-  KyraNotifier(this.ref)
-      : super([
-          KyraMessage(
-            id: 'k_1',
-            sender: KyraSender.kyra,
-            text:
-                'Hello Sonali! 🌸 I am Kyra, your AI health companion. I analyzed your health logs: your sleep score is 88%, and you are on Day 12 of your Follicular phase!\n\nHow can I support your balance today?',
-            timestamp: DateTime.now(),
-            actionButtons: [
-              'Analyze My Lab Report',
-              'PCOS Meal Suggestions',
-              'Why am I feeling anxious?',
-              'Cycle Summary'
-            ],
-          )
-        ]);
+  KyraNotifier(this.ref) : super([_initialGreeting()]) {
+    _loadSavedChats();
+  }
+
+  static KyraMessage _initialGreeting() => KyraMessage(
+        id: 'k_welcome',
+        sender: KyraSender.kyra,
+        text:
+            'Hi! I am Kyra. Upload and confirm a lab report so I can help explain your confirmed test values and the plan shown to you.',
+        timestamp: DateTime.now(),
+        actionButtons: const [
+          'Explain my report summary',
+          'Explain my current plan',
+        ],
+      );
+
+  Future<void> _loadSavedChats() async {
+    final uid = ref.read(authNotifierProvider).user?.id;
+    if (uid == null || uid.isEmpty) return;
+    try {
+      final saved =
+          await ref.read(labReportRepositoryProvider).loadChatMessages(uid);
+      if (mounted && saved.isNotEmpty) {
+        state = saved;
+      }
+    } catch (_) {
+      // Keep default greeting on read failure.
+    }
+  }
+
+  Future<void> clearChatHistory() async {
+    final uid = ref.read(authNotifierProvider).user?.id;
+    state = [_initialGreeting()];
+    if (uid != null && uid.isNotEmpty) {
+      await ref.read(labReportRepositoryProvider).deleteAllChats(uid);
+    }
+  }
+
+  bool _isUserUnder18() {
+    final profile = ref.read(authNotifierProvider).userProfile;
+    if (profile != null && profile.age < 18) return true;
+    final ageRange = ref.read(onboardingProvider).ageRange ?? '';
+    return ageRange.toLowerCase().contains('under 18');
+  }
 
   Future<void> sendMessage(String userText) async {
     if (ref.read(kyraIsGeneratingProvider)) return;
 
     ref.read(kyraIsGeneratingProvider.notifier).state = true;
+
+    final uid = ref.read(authNotifierProvider).user?.id;
+    final repo = ref.read(labReportRepositoryProvider);
 
     final userMsg = KyraMessage(
       id: 'u_${DateTime.now().millisecondsSinceEpoch}',
@@ -1273,52 +1248,60 @@ class KyraNotifier extends StateNotifier<List<KyraMessage>> {
       timestamp: DateTime.now(),
     );
 
-    // Append user message immediately
     state = [...state, userMsg];
+    if (uid != null && uid.isNotEmpty) {
+      unawaited(repo.saveChatMessage(userMsg, uid));
+    }
 
-    // Read necessary context (e.g., current phase, health score) to pass to Kyra
-    // Although the backend fetches last 7 days of logs directly from Firestore,
-    // we can pass additional frontend-specific context if needed.
-    final health = ref.read(healthMetricsProvider);
-    final cycle = ref.read(cycleDataProvider);
-
-    final contextData = {
-      'currentPhase': cycle.currentPhase.displayName,
-      'dayOfCycle': cycle.currentDayOfCycle,
-      'healthScore': health.calculatedScore,
-    };
-
-    // Call the real Vercel backend using KyraApiService
     final apiService = ref.read(kyraApiServiceProvider);
-    
+    final reports =
+        ref.read(confirmedReportsProvider).valueOrNull ?? const <ConfirmedLabReport>[];
+
     try {
-      final responseText = await apiService.sendMessage(userText, contextData);
-      
+      final responseText = await apiService.sendMessage(
+        userText,
+        const {},
+        confirmedReports: reports,
+        isUnder18: _isUserUnder18(),
+      );
+
       final kyraReply = KyraMessage(
         id: 'k_${DateTime.now().millisecondsSinceEpoch}',
         sender: KyraSender.kyra,
         text: responseText,
         timestamp: DateTime.now(),
-        actionButtons: [
-          'Hydration Advice',
-          'Sleep Optimization',
-          'Track Symptoms'
-        ], // Provide some dynamic or static fallback buttons
       );
 
       if (mounted) {
         state = [...state, kyraReply];
+        if (uid != null && uid.isNotEmpty) {
+          unawaited(repo.saveChatMessage(kyraReply, uid));
+        }
       }
-    } catch (e) {
-      debugPrint('Error getting Kyra AI response: $e');
+    } on GeminiConfigException catch (e) {
       if (mounted) {
-        final errorReply = KyraMessage(
-          id: 'k_error_${DateTime.now().millisecondsSinceEpoch}',
-          sender: KyraSender.kyra,
-          text: 'I am having trouble connecting to my servers right now. Please try again later!',
-          timestamp: DateTime.now(),
-        );
-        state = [...state, errorReply];
+        state = [
+          ...state,
+          KyraMessage(
+            id: 'k_cfg_${DateTime.now().millisecondsSinceEpoch}',
+            sender: KyraSender.kyra,
+            text: e.message,
+            timestamp: DateTime.now(),
+          ),
+        ];
+      }
+    } catch (_) {
+      if (mounted) {
+        state = [
+          ...state,
+          KyraMessage(
+            id: 'k_error_${DateTime.now().millisecondsSinceEpoch}',
+            sender: KyraSender.kyra,
+            text:
+                'I am having trouble connecting right now. Please try again later.',
+            timestamp: DateTime.now(),
+          ),
+        ];
       }
     } finally {
       if (mounted) {
@@ -1343,56 +1326,6 @@ final doctorsProvider = StreamProvider<List<Doctor>>((ref) {
   final service = ref.read(doctorServiceProvider);
   return service.streamDoctors();
 });
-
-// Seed mock doctors helper
-Future<void> seedMockDoctors(WidgetRef ref) async {
-  final service = ref.read(doctorServiceProvider);
-  final staticDoctors = [
-    Doctor(
-      id: 'doc_1',
-      name: 'Dr. Ananya Sharma',
-      specialization: 'Gynecologist',
-      experience: '10 Years',
-      rating: 4.8,
-      consultationFee: 50,
-      availability: 'Available Today',
-      mode: ConsultationMode.online,
-      about: 'Dr. Ananya Sharma specializes in reproductive health and PCOS management. She has helped over 500 women regain hormonal balance.',
-      availableDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
-      timeSlots: ['10:00 AM', '11:00 AM', '02:00 PM', '04:00 PM'],
-    ),
-    Doctor(
-      id: 'doc_2',
-      name: 'Dr. Neha Iyer',
-      specialization: 'Endocrinologist',
-      experience: '8 Years',
-      rating: 4.9,
-      consultationFee: 75,
-      availability: 'Available Tomorrow',
-      mode: ConsultationMode.offline,
-      distanceKm: 2.5,
-      clinicLocation: 'Wellness Clinic, Andheri West, Mumbai',
-      about: 'Dr. Neha Iyer is a leading expert in hormonal disorders, focusing on thyroid issues and insulin resistance.',
-      availableDays: ['Mon', 'Wed', 'Fri'],
-      timeSlots: ['09:00 AM', '01:00 PM', '03:00 PM'],
-    ),
-    Doctor(
-      id: 'doc_3',
-      name: 'Dr. Aditi Verma',
-      specialization: 'Nutritionist',
-      experience: '5 Years',
-      rating: 4.7,
-      consultationFee: 40,
-      availability: 'Available Today',
-      mode: ConsultationMode.online,
-      about: 'Dr. Aditi Verma helps women create sustainable, hormone-balancing diets without restrictive eating.',
-      availableDays: ['Tue', 'Thu', 'Sat'],
-      timeSlots: ['11:00 AM', '12:30 PM', '05:00 PM'],
-    ),
-  ];
-  await service.seedMockDoctors(staticDoctors);
-}
-
 
 // User Appointment Requests Provider (All appointments)
 final appointmentsProvider = StreamProvider<List<Appointment>>((ref) {

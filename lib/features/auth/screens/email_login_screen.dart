@@ -5,7 +5,9 @@ import '../../../core/theme/app_colors.dart';
 import '../providers/auth_provider.dart';
 
 class EmailLoginScreen extends ConsumerStatefulWidget {
-  const EmailLoginScreen({super.key});
+  final bool initialSignUpMode;
+
+  const EmailLoginScreen({super.key, this.initialSignUpMode = false});
 
   @override
   ConsumerState<EmailLoginScreen> createState() => _EmailLoginScreenState();
@@ -23,6 +25,12 @@ class _EmailLoginScreenState extends ConsumerState<EmailLoginScreen> {
   String? _emailError;
   String? _passwordError;
   String? _generalError;
+
+  @override
+  void initState() {
+    super.initState();
+    _isSignUpMode = widget.initialSignUpMode;
+  }
 
   @override
   void dispose() {

@@ -18,6 +18,13 @@ import '../../cycle/services/period_repository.dart';
 class CycleState {
   final bool isLoading;
   final bool hasHistory;
+  final bool isCycleLengthKnown;
+  final bool isRegular;
+  final bool isOverdue;
+  final int overdueDays;
+  final DateTime? predictedNextPeriod;
+  final DateTime? estimatedRangeStart;
+  final DateTime? estimatedRangeEnd;
   final CycleLog? activeCycle;
   final int currentDay;
   final int totalDays;
@@ -29,18 +36,35 @@ class CycleState {
   const CycleState({
     this.isLoading = false,
     this.hasHistory = false,
+    this.isCycleLengthKnown = false,
+    this.isRegular = true,
+    this.isOverdue = false,
+    this.overdueDays = 0,
+    this.predictedNextPeriod,
+    this.estimatedRangeStart,
+    this.estimatedRangeEnd,
     this.activeCycle,
-    this.currentDay = 1,
-    this.totalDays = 28,
-    this.daysUntilNextPeriod = 28,
-    this.currentPhase = 'Follicular Phase',
-    this.fertilityWindow = 'Days 11–16',
-    this.daysUntilOvulation = 6,
+    this.currentDay = 0,
+    this.totalDays = 0,
+    this.daysUntilNextPeriod = 0,
+    this.currentPhase = '',
+    this.fertilityWindow = '',
+    this.daysUntilOvulation = 0,
   });
 
   CycleState copyWith({
     bool? isLoading,
     bool? hasHistory,
+    bool? isCycleLengthKnown,
+    bool? isRegular,
+    bool? isOverdue,
+    int? overdueDays,
+    DateTime? predictedNextPeriod,
+    bool clearPredictedNextPeriod = false,
+    DateTime? estimatedRangeStart,
+    bool clearEstimatedRangeStart = false,
+    DateTime? estimatedRangeEnd,
+    bool clearEstimatedRangeEnd = false,
     CycleLog? activeCycle,
     int? currentDay,
     int? totalDays,
@@ -52,6 +76,19 @@ class CycleState {
     return CycleState(
       isLoading: isLoading ?? this.isLoading,
       hasHistory: hasHistory ?? this.hasHistory,
+      isCycleLengthKnown: isCycleLengthKnown ?? this.isCycleLengthKnown,
+      isRegular: isRegular ?? this.isRegular,
+      isOverdue: isOverdue ?? this.isOverdue,
+      overdueDays: overdueDays ?? this.overdueDays,
+      predictedNextPeriod: clearPredictedNextPeriod
+          ? null
+          : (predictedNextPeriod ?? this.predictedNextPeriod),
+      estimatedRangeStart: clearEstimatedRangeStart
+          ? null
+          : (estimatedRangeStart ?? this.estimatedRangeStart),
+      estimatedRangeEnd: clearEstimatedRangeEnd
+          ? null
+          : (estimatedRangeEnd ?? this.estimatedRangeEnd),
       activeCycle: activeCycle ?? this.activeCycle,
       currentDay: currentDay ?? this.currentDay,
       totalDays: totalDays ?? this.totalDays,
@@ -67,24 +104,34 @@ class CycleStateNotifier extends StateNotifier<CycleState> {
   final Ref ref;
   StreamSubscription? _subscription;
   final CycleCalculationService _calculationService = CycleCalculationService();
+  int? _usualCycleLength;
+  bool? _isRegular;
+  List<PeriodRecord> _latestRecords = const [];
 
   CycleStateNotifier(this.ref) : super(const CycleState()) {
     init();
   }
 
-  void init() {
+  Future<void> init() async {
     _subscription?.cancel();
     final user = ref.read(authNotifierProvider).user;
     if (user == null || Backend.firestore == null) {
       state = state.copyWith(
         isLoading: false,
         hasHistory: false,
-        currentDay: 1,
-        totalDays: 28,
-        daysUntilNextPeriod: 28,
-        currentPhase: 'Follicular Phase',
-        fertilityWindow: 'Days 11–16',
-        daysUntilOvulation: 6,
+        isCycleLengthKnown: false,
+        isRegular: true,
+        isOverdue: false,
+        overdueDays: 0,
+        clearPredictedNextPeriod: true,
+        clearEstimatedRangeStart: true,
+        clearEstimatedRangeEnd: true,
+        currentDay: 0,
+        totalDays: 0,
+        daysUntilNextPeriod: 0,
+        currentPhase: '',
+        fertilityWindow: '',
+        daysUntilOvulation: 0,
       );
       return;
     }
@@ -92,9 +139,20 @@ class CycleStateNotifier extends StateNotifier<CycleState> {
     state = state.copyWith(isLoading: true);
 
     try {
+      final userDoc =
+          await Backend.firestore!.collection('users').doc(user.id).get();
+      final data = userDoc.data();
+      if (data != null) {
+        final rawLen = data['usual_cycle_length'];
+        _usualCycleLength = rawLen is int ? rawLen : int.tryParse('$rawLen');
+        final rawReg = data['is_cycle_regular'];
+        _isRegular = rawReg is bool ? rawReg : null;
+      }
+
       final repository = PeriodRepository();
       _subscription = repository.streamPeriods().listen((records) {
         if (!mounted) return;
+        _latestRecords = records;
         _updateWithRecords(records);
       }, onError: (e) {
         debugPrint('[dashboard_provider] period stream error: $e');
@@ -110,22 +168,67 @@ class CycleStateNotifier extends StateNotifier<CycleState> {
     }
   }
 
+  Future<void> saveMissingCycleInfo({
+    required DateTime lastPeriodStart,
+    required int periodDurationDays,
+    int? usualCycleLength,
+    required bool isRegular,
+  }) async {
+    final user = ref.read(authNotifierProvider).user;
+    final db = Backend.firestore;
+    if (user == null || db == null) return;
+
+    state = state.copyWith(isLoading: true);
+    _usualCycleLength = usualCycleLength;
+    _isRegular = isRegular;
+
+    final endDate = lastPeriodStart.add(Duration(days: periodDurationDays - 1));
+    final repo = PeriodRepository();
+    final created = await repo.createPeriod(
+      startDate: lastPeriodStart,
+      endDate: endDate,
+    );
+
+    await db.collection('users').doc(user.id).set({
+      'usual_cycle_length': usualCycleLength,
+      'is_cycle_regular': isRegular,
+      'last_period_start': lastPeriodStart.toIso8601String(),
+      'last_period_duration_days': periodDurationDays,
+    }, SetOptions(merge: true));
+
+    if (!mounted) return;
+    final updated = [..._latestRecords, created];
+    _latestRecords = updated;
+    _updateWithRecords(updated);
+  }
+
   void _updateWithRecords(List<PeriodRecord> records) {
     if (records.isEmpty) {
       state = state.copyWith(
         isLoading: false,
         hasHistory: false,
-        currentDay: 1,
-        totalDays: 28,
-        daysUntilNextPeriod: 28,
-        currentPhase: 'Follicular Phase',
-        fertilityWindow: 'Days 11–16',
-        daysUntilOvulation: 6,
+        isCycleLengthKnown: false,
+        isRegular: _isRegular ?? true,
+        isOverdue: false,
+        overdueDays: 0,
+        clearPredictedNextPeriod: true,
+        clearEstimatedRangeStart: true,
+        clearEstimatedRangeEnd: true,
+        currentDay: 0,
+        totalDays: 0,
+        daysUntilNextPeriod: 0,
+        currentPhase: '',
+        fertilityWindow: '',
+        daysUntilOvulation: 0,
       );
       return;
     }
 
-    final insights = _calculationService.computeInsights(records);
+    final insights = _calculationService.computeInsights(
+      records,
+      usualCycleLength: _usualCycleLength,
+      isRegular: _isRegular,
+    );
     final now = DateTime.now();
 
     int daysUntilOvulation = 0;
@@ -134,8 +237,9 @@ class CycleStateNotifier extends StateNotifier<CycleState> {
       daysUntilOvulation = diff > 0 ? diff : 0;
     }
 
-    String fertilityWindowStr = 'Days 11–16';
-    if (insights.fertileWindowStart != null && insights.fertileWindowEnd != null) {
+    String fertilityWindowStr = '';
+    if (insights.fertileWindowStart != null &&
+        insights.fertileWindowEnd != null) {
       fertilityWindowStr =
           'Days ${insights.fertileWindowStart!.day}–${insights.fertileWindowEnd!.day}';
     }
@@ -150,10 +254,20 @@ class CycleStateNotifier extends StateNotifier<CycleState> {
     state = state.copyWith(
       isLoading: false,
       hasHistory: insights.hasHistory,
+      isCycleLengthKnown: insights.isCycleLengthKnown,
+      isRegular: insights.isRegular,
+      isOverdue: insights.isOverdue,
+      overdueDays: insights.overdueDays,
+      predictedNextPeriod: insights.predictedNextPeriod,
+      clearPredictedNextPeriod: insights.predictedNextPeriod == null,
+      estimatedRangeStart: insights.estimatedRangeStart,
+      clearEstimatedRangeStart: insights.estimatedRangeStart == null,
+      estimatedRangeEnd: insights.estimatedRangeEnd,
+      clearEstimatedRangeEnd: insights.estimatedRangeEnd == null,
       activeCycle: activeCycle,
       currentDay: insights.currentDayOfCycle,
       totalDays: insights.averageCycleLength,
-      daysUntilNextPeriod: (insights.daysUntilNextPeriod ?? 0).clamp(0, 999),
+      daysUntilNextPeriod: insights.daysUntilNextPeriod ?? 0,
       currentPhase: insights.currentPhase.displayName,
       fertilityWindow: fertilityWindowStr,
       daysUntilOvulation: daysUntilOvulation,
@@ -178,22 +292,26 @@ final cycleProvider =
 
 class HealthScoreState {
   final bool isLoading;
+  final bool hasEnoughData;
   final int score;
   final int percentile;
 
   const HealthScoreState({
     this.isLoading = false,
-    this.score = 85,
-    this.percentile = 75,
+    this.hasEnoughData = false,
+    this.score = 0,
+    this.percentile = 0,
   });
 
   HealthScoreState copyWith({
     bool? isLoading,
+    bool? hasEnoughData,
     int? score,
     int? percentile,
   }) {
     return HealthScoreState(
       isLoading: isLoading ?? this.isLoading,
+      hasEnoughData: hasEnoughData ?? this.hasEnoughData,
       score: score ?? this.score,
       percentile: percentile ?? this.percentile,
     );
@@ -336,10 +454,20 @@ class HealthScoreNotifier extends StateNotifier<HealthScoreState> {
         }
       }
 
-      // Active logging bonus
-      if (hasActiveTracking) {
-        baseScore += 3;
+      if (!hasActiveTracking) {
+        if (mounted) {
+          state = state.copyWith(
+            isLoading: false,
+            hasEnoughData: false,
+            score: 0,
+            percentile: 0,
+          );
+        }
+        return;
       }
+
+      // Active logging bonus
+      baseScore += 3;
 
       final score = baseScore.clamp(0, 100);
       final percentile = (score * 0.9).round();
@@ -347,6 +475,7 @@ class HealthScoreNotifier extends StateNotifier<HealthScoreState> {
       if (mounted) {
         state = state.copyWith(
           isLoading: false,
+          hasEnoughData: true,
           score: score,
           percentile: percentile,
         );

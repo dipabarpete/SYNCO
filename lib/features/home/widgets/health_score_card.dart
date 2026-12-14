@@ -7,6 +7,7 @@ import '../../health/services/health_score_status.dart';
 class HealthScoreCard extends StatelessWidget {
   final int score;
   final int percentile;
+  final bool hasEnoughData;
   final String title;
   final String description;
   final VoidCallback? onTap;
@@ -15,8 +16,9 @@ class HealthScoreCard extends StatelessWidget {
 
   const HealthScoreCard({
     super.key,
-    this.score = 84,
-    this.percentile = 78,
+    this.score = 0,
+    this.percentile = 0,
+    this.hasEnoughData = false,
     this.title = 'HEALTH SCORE',
     this.description = '',
     this.onTap,
@@ -26,7 +28,7 @@ class HealthScoreCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double percent = (score / 100.0).clamp(0.0, 1.0);
+    final double percent = hasEnoughData ? (score / 100.0).clamp(0.0, 1.0) : 0.0;
     final status = getHealthScoreStatus(score);
 
     return Container(
@@ -110,7 +112,7 @@ class HealthScoreCard extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(
-                            '$score',
+                            hasEnoughData ? '$score' : '--',
                             style: GoogleFonts.outfit(
                               fontSize: 24,
                               fontWeight: FontWeight.bold,
@@ -120,7 +122,7 @@ class HealthScoreCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '/100',
+                            hasEnoughData ? '/100' : 'NO DATA',
                             style: GoogleFonts.inter(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w500,
@@ -143,14 +145,18 @@ class HealthScoreCard extends StatelessWidget {
                                 width: 7,
                                 height: 7,
                                 decoration: BoxDecoration(
-                                  color: status.color,
+                                  color: hasEnoughData
+                                      ? status.color
+                                      : AppColors.textLight,
                                   shape: BoxShape.circle,
                                 ),
                               ),
                               const SizedBox(width: 6),
                               Flexible(
                                 child: Text(
-                                  status.status,
+                                  hasEnoughData
+                                      ? status.status
+                                      : 'NOT ENOUGH INFORMATION',
                                   style: GoogleFonts.outfit(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w800,
@@ -165,7 +171,9 @@ class HealthScoreCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            status.message,
+                            hasEnoughData
+                                ? status.message
+                                : 'Log your symptoms, sleep, or cycle to see your personalized Health Score.',
                             style: GoogleFonts.inter(
                               fontSize: 13,
                               color: AppColors.textDark,
@@ -194,7 +202,9 @@ class HealthScoreCard extends StatelessWidget {
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text(
-                                    'View Full Report',
+                                    hasEnoughData
+                                        ? 'View Full Report'
+                                        : 'Log Health Data',
                                     style: GoogleFonts.inter(
                                       fontSize: 12.0,
                                       fontWeight: FontWeight.bold,

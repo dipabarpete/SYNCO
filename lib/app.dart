@@ -9,8 +9,10 @@ import 'models/user_profile.dart';
 
 import 'features/auth/providers/auth_provider.dart';
 import 'features/auth/screens/splash_screen.dart';
+import 'features/auth/screens/welcome_entry_screen.dart';
 
-import 'features/onboarding/screens/role_selection_screen.dart';
+import 'features/doctor/screens/verification/professional_step_screen.dart';
+import 'features/onboarding/screens/user_registration_screen.dart';
 
 import 'features/doctor_dashboard/screens/doctor_dashboard_screen.dart';
 import 'features/home/home_dashboard_screen.dart';
@@ -129,13 +131,10 @@ class _HerSyncAuthGatewayState
     // We MUST NOT show LoginScreen while status is still "initial".
     // -------------------------------------------------------------------------
 
-    if (authState.status == AuthStatus.initial) {
+    if (authState.status == AuthStatus.initial || !_isSplashDone) {
       return SplashScreen(
         onSplashComplete: () {
-          if (!mounted) {
-            return;
-          }
-
+          if (!mounted) return;
           setState(() {
             _isSplashDone = true;
           });
@@ -143,119 +142,134 @@ class _HerSyncAuthGatewayState
       );
     }
 
-
     // -------------------------------------------------------------------------
-    // STEP 2: AUTH IS READY, BUT SPLASH IS STILL SHOWING
-    // -------------------------------------------------------------------------
-    //
-    // Even after authentication has been restored, we allow your splash
-    // screen to finish before showing the actual application.
-    // -------------------------------------------------------------------------
-
-    if (!_isSplashDone) {
-      return SplashScreen(
-        onSplashComplete: () {
-          if (!mounted) {
-            return;
-          }
-
-          setState(() {
-            _isSplashDone = true;
-          });
-        },
-      );
-    }
-
-
-    // -------------------------------------------------------------------------
-    // STEP 3: USER IS AUTHENTICATED
-    // -------------------------------------------------------------------------
-
-    if (authState.status == AuthStatus.authenticated) {
-
-      debugPrint(
-        '[DIAGNOSTIC] Authenticated user: '
-        '${authState.user?.id ?? "UNKNOWN"}',
-      );
-
-
-      // -----------------------------------------------------------------------
-      // DOCTOR / CONSULTANT
-      // -----------------------------------------------------------------------
-
-      if (authState.userProfile?.role == UserRole.doctor) {
-        debugPrint(
-          '[DIAGNOSTIC] ROUTING TO DOCTOR DASHBOARD',
-        );
-
-        return const DoctorDashboardScreen();
-      }
-
-
-      // -----------------------------------------------------------------------
-      // ONBOARDING NOT COMPLETED
-      // -----------------------------------------------------------------------
-
-      if (authState.userProfile?.onboardingCompleted == false) {
-        debugPrint(
-          '[DIAGNOSTIC] ROUTING TO ROLE SELECTION / ONBOARDING',
-        );
-
-        return const RoleSelectionScreen();
-      }
-
-
-      // -----------------------------------------------------------------------
-      // NORMAL USER DASHBOARD
-      // -----------------------------------------------------------------------
-
-      debugPrint(
-        '[DIAGNOSTIC] ROUTING TO USER DASHBOARD',
-      );
-
-      return const HerSyncMainLayout();
-    }
-
-
-    // -------------------------------------------------------------------------
-    // STEP 4: AUTHENTICATION IS CURRENTLY HAPPENING
-    // -------------------------------------------------------------------------
-    //
-    // For example, during email login / OTP verification.
-    //
-    // We don't want to show the LoginScreen while authentication is in
-    // progress.
+    // STEP 2: AUTH OR PROFILE IS LOADING
     // -------------------------------------------------------------------------
 
     if (authState.status == AuthStatus.authenticating) {
-      return SplashScreen(
-        onSplashComplete: () {
-          if (!mounted) {
-            return;
-          }
+      return const _AuthLoadingScreen();
+    }
 
-          setState(() {
-            _isSplashDone = true;
-          });
-        },
+    // -------------------------------------------------------------------------
+    // STEP 3: PROFILE / AUTH ERROR (NEVER SILENTLY REDIRECT TO LOGIN)
+    // -------------------------------------------------------------------------
+
+    if (authState.status == AuthStatus.error) {
+      return _AuthErrorScreen(
+        message: authState.errorMessage ??
+            'Unable to load your profile. Please try again.',
+        onRetry: () =>
+            ref.read(authNotifierProvider.notifier).retryProfileLoad(),
+        onLogout: () => ref.read(authNotifierProvider.notifier).logout(),
       );
     }
 
+    // -------------------------------------------------------------------------
+    // STEP 4: USER IS AUTHENTICATED
+    // -------------------------------------------------------------------------
+
+    if (authState.status == AuthStatus.authenticated) {
+      final profile = authState.userProfile;
+      if (profile == null) {
+        return const _AuthLoadingScreen();
+      }
+
+      if (profile.role == UserRole.doctor) {
+        if (!profile.onboardingCompleted) {
+          debugPrint('[DIAGNOSTIC] ROUTING TO DOCTOR ONBOARDING');
+          return const ProfessionalStepScreen();
+        }
+        debugPrint('[DIAGNOSTIC] ROUTING TO DOCTOR DASHBOARD');
+        return const DoctorDashboardScreen();
+      }
+
+      if (!profile.onboardingCompleted) {
+        debugPrint('[DIAGNOSTIC] RESUMING USER ONBOARDING');
+        return const UserRegistrationScreen();
+      }
+
+      debugPrint('[DIAGNOSTIC] ROUTING TO USER DASHBOARD');
+      return const HerSyncMainLayout();
+    }
 
     // -------------------------------------------------------------------------
     // STEP 5: USER IS NOT AUTHENTICATED
     // -------------------------------------------------------------------------
-    //
-    // This is reached only after authentication initialization has completed
-    // and backend confirmed that there is no active session.
-    // -------------------------------------------------------------------------
 
     debugPrint(
-      '[DIAGNOSTIC] ROUTING TO ROLE SELECTION BEFORE LOGIN. '
-      'Status=${authState.status}',
+      '[DIAGNOSTIC] ROUTING TO WELCOME ENTRY. Status=${authState.status}',
     );
 
-    return const RoleSelectionScreen();
+    return const WelcomeEntryScreen();
+  }
+}
+
+class _AuthLoadingScreen extends StatelessWidget {
+  const _AuthLoadingScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      backgroundColor: Color(0xFFFAF8F5),
+      body: Center(
+        child: CircularProgressIndicator(),
+      ),
+    );
+  }
+}
+
+class _AuthErrorScreen extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
+  final VoidCallback onLogout;
+
+  const _AuthErrorScreen({
+    required this.message,
+    required this.onRetry,
+    required this.onLogout,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFFAF8F5),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.cloud_off_rounded,
+                  size: 48,
+                  color: Color(0xFFC94A6E),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 15),
+                ),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: onRetry,
+                    child: const Text('Retry'),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextButton(
+                  onPressed: onLogout,
+                  child: const Text('Log Out'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
