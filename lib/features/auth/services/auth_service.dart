@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart' as gsi;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/backend.dart';
 import '../../../models/app_user.dart';
@@ -385,6 +387,68 @@ class AuthService {
   // PROFILE MANAGEMENT
   // -------------------------------------------------------------------------
 
+  static const String _profileCachePrefix = 'synco_cached_profile_';
+
+  /// Reads the last cached profile from Firestore's local cache or
+  /// SharedPreferences (storing only non-sensitive display/routing fields)
+  /// so startup never blocks on the network.
+  Future<UserProfile?> getCachedProfile(String uid) async {
+    final firestore = Backend.firestore;
+    if (firestore != null) {
+      try {
+        final cachedDoc = await firestore
+            .collection('users')
+            .doc(uid)
+            .get(const GetOptions(source: Source.cache));
+        if (cachedDoc.exists && cachedDoc.data() != null) {
+          return UserProfile.fromMap(
+            Map<String, dynamic>.from(cachedDoc.data()!),
+          );
+        }
+      } catch (_) {
+        // Cache miss is expected on first launch; fall back to SharedPreferences.
+      }
+    }
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('$_profileCachePrefix$uid');
+      if (raw == null || raw.isEmpty) return null;
+      final map = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      return UserProfile.fromMap(map);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Persists non-sensitive display/routing profile fields for instant launch.
+  Future<void> cacheProfileLocally(UserProfile profile) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final safeMap = <String, dynamic>{
+        'id': profile.id,
+        'name': profile.username,
+        'email': profile.email,
+        'avatar_url': profile.avatarUrl,
+        'role': profile.role.name,
+        'onboarding_completed': profile.onboardingCompleted,
+      };
+      await prefs.setString(
+        '$_profileCachePrefix${profile.id}',
+        jsonEncode(safeMap),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> clearCachedProfile(String? uid) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (uid != null && uid.isNotEmpty) {
+        await prefs.remove('$_profileCachePrefix$uid');
+      }
+    } catch (_) {}
+  }
+
   Future<UserProfile> createOrGetProfile(AppUser user) async {
     final firestore = Backend.firestore;
     if (firestore == null) {
@@ -395,7 +459,11 @@ class AuthService {
     final doc = await docRef.get();
 
     if (doc.exists && doc.data() != null) {
-      return UserProfile.fromMap(Map<String, dynamic>.from(doc.data()!));
+      final profile = UserProfile.fromMap(
+        Map<String, dynamic>.from(doc.data()!),
+      );
+      unawaited(cacheProfileLocally(profile));
+      return profile;
     }
 
     final String fallbackName = user.displayName ??
@@ -416,7 +484,9 @@ class AuthService {
     };
 
     await docRef.set(newProfileMap);
-    return UserProfile.fromMap(newProfileMap);
+    final profile = UserProfile.fromMap(newProfileMap);
+    unawaited(cacheProfileLocally(profile));
+    return profile;
   }
 
   Future<void> updateProfile(UserProfile profile) async {
@@ -457,6 +527,8 @@ class AuthService {
   Future<void> signOut() async {
     debugPrint('[DIAGNOSTIC] signOut() WAS CALLED in AuthService!');
     final auth = _firebaseAuth;
+    final uid = auth?.currentUser?.uid;
+    unawaited(clearCachedProfile(uid));
     if (auth != null) {
       try {
         await auth.signOut();

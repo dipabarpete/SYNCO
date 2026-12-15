@@ -4,13 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/navigation/app_navigator.dart';
 import 'core/services/notification_service.dart';
+import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/custom_bottom_nav_bar.dart';
 import 'core/widgets/synco_ui.dart';
 import 'models/user_profile.dart';
 
 import 'features/auth/providers/auth_provider.dart';
-import 'features/auth/screens/splash_screen.dart';
 import 'features/auth/screens/welcome_entry_screen.dart';
 
 import 'features/doctor/screens/verification/professional_step_screen.dart';
@@ -92,9 +92,6 @@ class HerSyncAuthGateway extends ConsumerStatefulWidget {
 
 class _HerSyncAuthGatewayState
     extends ConsumerState<HerSyncAuthGateway> {
-
-  bool _isSplashDone = false;
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -117,55 +114,14 @@ class _HerSyncAuthGatewayState
     final authState = ref.watch(authNotifierProvider);
 
     debugPrint(
-      '[DIAGNOSTIC] HerSyncAuthGateway build: '
-      'status=${authState.status}, '
-      'splashDone=$_isSplashDone',
+      '[DIAGNOSTIC] HerSyncAuthGateway build: status=${authState.status}',
     );
 
-
-    // -------------------------------------------------------------------------
-    // STEP 1: AUTHENTICATION IS STILL BEING INITIALIZED
-    // -------------------------------------------------------------------------
-    //
-    // AuthNotifier starts with AuthStatus.initial.
-    //
-    // During this period it checks:
-    //
-    //     Firebase Auth session
-    //
-    // If a previous session exists, AuthNotifier changes the state to:
-    //
-    //     AuthStatus.authenticated
-    //
-    // If there is no session, it changes to:
-    //
-    //     AuthStatus.unauthenticated
-    //
-    // We MUST NOT show LoginScreen while status is still "initial".
-    // -------------------------------------------------------------------------
-
-    if (authState.status == AuthStatus.initial || !_isSplashDone) {
-      return SplashScreen(
-        onSplashComplete: () {
-          if (!mounted) return;
-          setState(() {
-            _isSplashDone = true;
-          });
-        },
+    if (authState.status == AuthStatus.initial) {
+      return const Scaffold(
+        backgroundColor: AppColors.creamWhite,
       );
     }
-
-    // -------------------------------------------------------------------------
-    // STEP 2: AUTH OR PROFILE IS LOADING
-    // -------------------------------------------------------------------------
-
-    if (authState.status == AuthStatus.authenticating) {
-      return const _AuthLoadingScreen();
-    }
-
-    // -------------------------------------------------------------------------
-    // STEP 3: PROFILE / AUTH ERROR (NEVER SILENTLY REDIRECT TO LOGIN)
-    // -------------------------------------------------------------------------
 
     if (authState.status == AuthStatus.error) {
       return _AuthErrorScreen(
@@ -177,14 +133,14 @@ class _HerSyncAuthGatewayState
       );
     }
 
-    // -------------------------------------------------------------------------
-    // STEP 4: USER IS AUTHENTICATED
-    // -------------------------------------------------------------------------
-
-    if (authState.status == AuthStatus.authenticated) {
+    if (authState.status == AuthStatus.authenticated ||
+        (authState.status == AuthStatus.authenticating &&
+            authState.user != null)) {
       final profile = authState.userProfile;
       if (profile == null) {
-        return const _AuthLoadingScreen();
+        // Show Home immediately while profile loads in the background.
+        debugPrint('[DIAGNOSTIC] ROUTING TO HOME (profile syncing in background)');
+        return const HerSyncMainLayout();
       }
 
       if (profile.role == UserRole.doctor) {
@@ -205,32 +161,11 @@ class _HerSyncAuthGatewayState
       return const HerSyncMainLayout();
     }
 
-    // -------------------------------------------------------------------------
-    // STEP 5: USER IS NOT AUTHENTICATED
-    // -------------------------------------------------------------------------
-
     debugPrint(
       '[DIAGNOSTIC] ROUTING TO WELCOME ENTRY. Status=${authState.status}',
     );
 
     return const WelcomeEntryScreen();
-  }
-}
-
-class _AuthLoadingScreen extends StatelessWidget {
-  const _AuthLoadingScreen();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      body: SyncoFloralBackground(
-        child: SyncoStateView(
-          isLoading: true,
-          title: 'Preparing your space',
-          subtitle: 'Syncing your SYNCO profile...',
-        ),
-      ),
-    );
   }
 }
 

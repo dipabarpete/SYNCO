@@ -146,8 +146,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
         );
 
         // We have a valid persisted session.
-        // Immediately mark the user as authenticated.
-        await _setAuthenticatedState(user);
+        // Immediately mark the user as authenticated without blocking on network,
+        // then load cached + fresh profile in the background.
+        state = AuthState.authenticated(user: user);
+        unawaited(_setAuthenticatedState(user));
       } else {
         // No previous login exists.
         state = AuthState.unauthenticated();
@@ -233,7 +235,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
 
   // ---------------------------------------------------------------------------
-  // SET AUTHENTICATED STATE (WAIT FOR PROFILE BEFORE ROUTING)
+  // SET AUTHENTICATED STATE (INSTANT ROUTE + BACKGROUND PROFILE SYNC)
   // ---------------------------------------------------------------------------
 
   Future<void> _setAuthenticatedState(
@@ -243,19 +245,33 @@ class AuthNotifier extends StateNotifier<AuthState> {
     _loadingProfileUserId = user.id;
 
     debugPrint(
-      '[AUTH] Loading profile for user: ${user.id}',
+      '[AUTH] Background profile sync started for user: ${user.id}',
     );
 
-    // Keep the gateway in a loading state until the Firestore profile is
-    // loaded, so we never flash RoleSelection / Onboarding for existing users.
-    if (mounted) {
-      state = AuthState(
-        status: AuthStatus.authenticating,
+    // Ensure the user is immediately authenticated so the UI never blocks on
+    // a full-screen loading gate while the profile loads.
+    if (mounted && state.status != AuthStatus.authenticated) {
+      state = AuthState.authenticated(
         user: user,
+        userProfile: state.user?.id == user.id ? state.userProfile : null,
       );
     }
 
     try {
+      // 1. Apply locally cached profile in parallel if it resolves first.
+      unawaited(
+        _authService.getCachedProfile(user.id).then((cached) {
+          if (!mounted || cached == null) return;
+          if (state.user?.id == user.id && state.userProfile == null) {
+            state = AuthState.authenticated(
+              user: user,
+              userProfile: cached,
+            );
+          }
+        }).catchError((_) {}),
+      );
+
+      // 2. Refresh from Firestore in the background immediately.
       final dbProfile = await _authService.createOrGetProfile(user);
 
       if (!mounted) return;
@@ -272,15 +288,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
     } catch (e) {
       debugPrint(
-        '[AUTH] Profile load error: $e',
+        '[AUTH] Background profile refresh error (keeping app usable): $e',
       );
 
-      // Do NOT log the user out or fake onboardingCompleted=false on error.
-      if (mounted) {
-        state = AuthState(
-          status: AuthStatus.error,
+      // Never block or sign out the user when offline or if Firestore is slow.
+      // Keep them authenticated with cached profile (or null if first-time).
+      if (mounted && state.user?.id == user.id) {
+        state = AuthState.authenticated(
           user: user,
-          errorMessage: _authService.formatProfileError(e),
+          userProfile: state.userProfile,
         );
       }
     } finally {

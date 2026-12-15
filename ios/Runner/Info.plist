@@ -76,5 +76,7 @@
 		<string>SYNCO requires access to your photo library to upload medical reports and profile pictures.</string>
 		<key>NSMicrophoneUsageDescription</key>
 		<string>SYNCO requires access to your microphone for video consultations and voice notes.</string>
+		<key>NSSpeechRecognitionUsageDescription</key>
+		<string>SYNCO uses speech recognition to convert your Hindi and English voice messages into text for Kyra.</string>
 	</dict>
 </plist>

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -29,6 +30,8 @@ class _MyCycleScreenState extends ConsumerState<MyCycleScreen> {
   CalendarFormat _calendarFormat = CalendarFormat.month;
   DateTime _focusedDay = DateTime.now();
   DateTime? _selectedDay;
+  CyclePhase? _selectedPhaseTab;
+  bool _showFullCalendar = false;
 
   @override
   void initState() {
@@ -43,231 +46,479 @@ class _MyCycleScreenState extends ConsumerState<MyCycleScreen> {
     final cycle = ref.watch(cycleDataProvider);
     final insights = ref.watch(cycleInsightsProvider);
     final periodLogs = ref.watch(periodLogsProvider);
+    final activePhase = _selectedPhaseTab ??
+        (insights.hasHistory ? insights.currentPhase : CyclePhase.menstrual);
 
-    return SyncoFloralBackground(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark.copyWith(
+        statusBarColor: Colors.transparent,
+      ),
       child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          title: Text(
-            'My Cycle & Fertility',
-            style: GoogleFonts.playfairDisplay(
-              fontWeight: FontWeight.bold,
-              fontSize: 21,
+        backgroundColor: AppColors.creamWhite,
+        body: SyncoFloralBackground(
+          customFlowers: const [
+            SyncoFlowerPlacement(
+              assetPath: 'assets/flowers/Hand-Drawn Pink Crayon Flower.png',
+              top: 64,
+              right: -28,
+              size: 84,
+              opacity: 0.55,
             ),
-          ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.analytics_rounded, color: AppColors.softPurple),
-            onPressed: () => _showCycleReportModal(context, insights),
-          ),
-        ],
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildCalendarCard(insights, cycle),
-            const SizedBox(height: 20),
-
-            _buildHighlightsRow(insights),
-            const SizedBox(height: 20),
-
-            _buildSummaryCard(insights),
-            const SizedBox(height: 20),
-
-            _buildCycleInsightsCard(insights),
-            const SizedBox(height: 20),
-
-            // Period History Section
-            Text(
-              'Period History',
-              style: GoogleFonts.outfit(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textDark,
-              ),
+            SyncoFlowerPlacement(
+              assetPath: 'assets/flowers/Crayon-Textured Yellow Flower Sticker.png',
+              bottom: -20,
+              left: -22,
+              size: 82,
+              opacity: 0.55,
             ),
-            const SizedBox(height: 12),
-            ..._buildPeriodHistorySection(periodLogs),
-            const SizedBox(height: 20),
-
-            // Add Period Button (saves to Firebase period_logs)
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton.icon(
-                onPressed: _showAddPeriodSheet,
-                icon: const Icon(Icons.event_note_rounded),
-                label: const Text('Add Period', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.softPurple,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
           ],
+          child: SafeArea(
+            child: Column(
+              children: [
+                // 1. Clean App Bar (back button, serif title, stats button)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                  child: Row(
+                    children: [
+                      const SyncoBackButton(),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'My Cycle & Fertility',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.playfairDisplay(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 22,
+                            color: AppColors.darkGreen,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Material(
+                        color: AppColors.pureWhite.withValues(alpha: 0.92),
+                        shape: const CircleBorder(
+                          side: BorderSide(color: AppColors.borderGrey),
+                        ),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () => _showCycleReportModal(
+                            context,
+                            insights,
+                            periodLogs,
+                          ),
+                          child: const SizedBox(
+                            width: 44,
+                            height: 44,
+                            child: Icon(
+                              Icons.analytics_outlined,
+                              size: 20,
+                              color: AppColors.darkGreen,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Scrollable Body
+                Expanded(
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      6,
+                      16,
+                      28 + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // 2. Month label + Week strip (+ expandable full calendar)
+                        _buildWeekStripSection(insights, cycle),
+                        const SizedBox(height: 16),
+
+                        // 3. Large Hero Card (pink-to-peach gradient)
+                        _buildHeroPredictionCard(insights, periodLogs),
+                        const SizedBox(height: 16),
+
+                        // Fertile Window & Ovulation Day Metric Cards
+                        _buildHighlightsRow(insights),
+                        const SizedBox(height: 16),
+
+                        // 4. Row of 4 colored phase tabs + 5. Phase detail card
+                        _buildPhaseTabsAndDetail(insights, activePhase),
+                        const SizedBox(height: 16),
+
+                        // 6. Cycle Insights (Estimated) card
+                        _buildCycleInsightsCard(insights),
+                        if (insights.hasHistory) const SizedBox(height: 16),
+
+                        // Cycle Analysis entry card
+                        _buildCycleAnalysisCard(insights, periodLogs),
+                        const SizedBox(height: 20),
+
+                        // 7. Period History
+                        Text(
+                          'Period History',
+                          style: GoogleFonts.playfairDisplay(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.darkGreen,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        ..._buildPeriodHistorySection(periodLogs),
+                        const SizedBox(height: 16),
+
+                        // Add Period CTA
+                        SyncoPillButton(
+                          label: 'Add Period',
+                          trailingIcon: Icons.event_note_rounded,
+                          onPressed: _showAddPeriodSheet,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-      ),
       ),
     );
   }
 
-  // ── Summary Card ─────────────────────────────────────────────────────────
+  // ── 2. Week Strip & Expandable Full Calendar ─────────────────────────────
 
-  Widget _buildSummaryCard(CycleInsights insights) {
-    if (!insights.hasHistory) {
-      return Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          gradient: AppColors.primaryGradient,
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: const [
-            BoxShadow(
-              color: AppColors.shadowColor,
-              blurRadius: 12,
-              offset: Offset(0, 6),
-            )
-          ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: const BoxDecoration(
-                color: Colors.white24,
-                shape: BoxShape.circle,
+  Widget _buildWeekStripSection(CycleInsights insights, CycleData cycle) {
+    final anchor = _selectedDay ?? _focusedDay;
+    final startDate = anchor.subtract(const Duration(days: 7));
+    final days = List.generate(15, (i) => startDate.add(Duration(days: i)));
+    final today = DateTime.now();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Center(
+          child: InkWell(
+            onTap: () => setState(() => _showFullCalendar = !_showFullCalendar),
+            borderRadius: BorderRadius.circular(999),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppColors.pureWhite.withValues(alpha: 0.85),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: AppColors.borderGrey),
               ),
-              child: const Icon(
-                Icons.water_drop_rounded,
-                color: Colors.white,
-                size: 32,
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
+                  const Icon(
+                    Icons.calendar_month_outlined,
+                    size: 15,
+                    color: AppColors.darkGreen,
+                  ),
+                  const SizedBox(width: 6),
                   Text(
-                    'Start tracking your cycle',
-                    style: GoogleFonts.outfit(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
+                    DateFormat('MMMM yyyy').format(_focusedDay),
+                    style: GoogleFonts.inter(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textDark,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Log your first period to unlock estimated phases, '
-                    'ovulation and fertility insights.',
-                    style: GoogleFonts.inter(
-                      fontSize: 12.5,
-                      color: Colors.white.withValues(alpha: 0.92),
-                    ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    _showFullCalendar
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    size: 18,
+                    color: AppColors.textMedium,
                   ),
                 ],
               ),
             ),
-          ],
+          ),
         ),
-      );
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 68,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: days.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, index) {
+              final day = days[index];
+              final isToday = isSameDay(today, day);
+              final isSelected =
+                  _selectedDay != null && isSameDay(_selectedDay!, day);
+              final isPeriod =
+                  insights.periodDays.any((d) => isSameDay(d, day));
+              final isOvulation = insights.ovulationDay != null &&
+                  isSameDay(insights.ovulationDay!, day);
+              final isFertile =
+                  insights.fertileDays.any((d) => isSameDay(d, day));
+
+              final Color bgColor;
+              final Color borderColor;
+              final Color textColor;
+
+              if (isToday) {
+                bgColor = AppColors.accentPink;
+                borderColor = AppColors.accentPink;
+                textColor = Colors.white;
+              } else if (isSelected) {
+                bgColor = AppColors.babyPink;
+                borderColor = AppColors.accentPink;
+                textColor = AppColors.textDark;
+              } else if (isPeriod) {
+                bgColor = _kPeriodFill.withValues(alpha: 0.65);
+                borderColor = AppColors.rosePink;
+                textColor = AppColors.textDark;
+              } else {
+                bgColor = AppColors.pureWhite.withValues(alpha: 0.9);
+                borderColor = AppColors.borderGrey;
+                textColor = AppColors.textDark;
+              }
+
+              return GestureDetector(
+                onTap: () {
+                  setState(() {
+                    _selectedDay = day;
+                    _focusedDay = day;
+                  });
+                  _openDayDetail(day);
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  width: 48,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(
+                    color: bgColor,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: borderColor,
+                      width: isSelected && !isToday ? 1.6 : 1.0,
+                    ),
+                    boxShadow: isToday || isSelected
+                        ? const [
+                            BoxShadow(
+                              color: AppColors.shadowColor,
+                              blurRadius: 6,
+                              offset: Offset(0, 2),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        DateFormat('E').format(day).substring(0, 1),
+                        style: GoogleFonts.inter(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: isToday
+                              ? Colors.white.withValues(alpha: 0.9)
+                              : AppColors.textMedium,
+                        ),
+                      ),
+                      Text(
+                        '${day.day}',
+                        style: GoogleFonts.inter(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: textColor,
+                        ),
+                      ),
+                      Container(
+                        width: 5,
+                        height: 5,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isPeriod
+                              ? (isToday ? Colors.white : AppColors.accentCoral)
+                              : isOvulation
+                                  ? AppColors.accentOrange
+                                  : isFertile
+                                      ? AppColors.accentOlive
+                                      : Colors.transparent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        AnimatedCrossFade(
+          duration: const Duration(milliseconds: 240),
+          crossFadeState: _showFullCalendar
+              ? CrossFadeState.showSecond
+              : CrossFadeState.showFirst,
+          firstChild: const SizedBox.shrink(),
+          secondChild: Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: _buildCalendarCard(insights, cycle),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ── 3. Large Hero Card (soft pink-to-peach gradient) ─────────────────────
+
+  Widget _buildHeroPredictionCard(
+    CycleInsights insights,
+    PeriodLogsState periodLogs,
+  ) {
+    final days = insights.daysUntilNextPeriod;
+    final hasPrediction =
+        insights.hasHistory && insights.predictedNextPeriod != null;
+
+    final String headlineTop;
+    final String headlineMain;
+    if (!insights.hasHistory) {
+      headlineTop = 'Cycle tracking';
+      headlineMain = 'Log your period to see predictions';
+    } else if (!hasPrediction || days == null) {
+      headlineTop = 'Cycle tracking';
+      headlineMain = 'Log more periods for prediction';
+    } else if (days < 0) {
+      final overdue = -days;
+      headlineTop = 'Period predicted';
+      headlineMain = '$overdue day${overdue == 1 ? '' : 's'} ago';
+    } else if (days == 0) {
+      headlineTop = 'Period starts';
+      headlineMain = 'Today';
+    } else {
+      headlineTop = 'Period starts in';
+      headlineMain = '$days day${days == 1 ? '' : 's'}';
     }
 
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: AppColors.primaryGradient,
-        borderRadius: BorderRadius.circular(24),
+        gradient: const LinearGradient(
+          colors: [Color(0xFFFDE4EE), Color(0xFFFFEAD8)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(
+          color: AppColors.blushPinkLight.withValues(alpha: 0.75),
+        ),
         boxShadow: const [
           BoxShadow(
             color: AppColors.shadowColor,
-            blurRadius: 12,
+            blurRadius: 14,
             offset: Offset(0, 6),
-          )
+          ),
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: const BoxDecoration(
-                  color: Colors.white24,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.water_drop_rounded,
-                  color: Colors.white,
-                  size: 32,
-                ),
-              ),
-              const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Text(
-                          insights.currentPhase.displayName,
-                          style: GoogleFonts.outfit(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: Colors.white24,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            'Estimated',
-                            style: GoogleFonts.inter(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
                     Text(
-                      'Day ${insights.currentDayOfCycle} of ~${insights.averageCycleLength}-day cycle',
+                      headlineTop,
                       style: GoogleFonts.inter(
                         fontSize: 13,
-                        color: Colors.white.withValues(alpha: 0.9),
                         fontWeight: FontWeight.w600,
+                        color: AppColors.textMedium,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      _nextPeriodLabel(insights),
-                      style: GoogleFonts.inter(
-                        fontSize: 12,
-                        color: Colors.white70,
+                      headlineMain,
+                      style: GoogleFonts.playfairDisplay(
+                        fontSize: hasPrediction ? 30 : 20,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textDark,
+                        height: 1.15,
                       ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
+              Material(
+                color: AppColors.pureWhite,
+                borderRadius: BorderRadius.circular(999),
+                child: InkWell(
+                  onTap: () =>
+                      _showCycleReportModal(context, insights, periodLogs),
+                  borderRadius: BorderRadius.circular(999),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'My analysis',
+                          style: GoogleFonts.inter(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textDark,
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 16,
+                          color: AppColors.textDark,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 12),
-          Text(
-            _phaseDescription(insights.currentPhase),
-            style: GoogleFonts.inter(
-              fontSize: 12,
-              color: Colors.white.withValues(alpha: 0.85),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: AppColors.pureWhite.withValues(alpha: 0.9),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  _phaseIcon(
+                    insights.hasHistory
+                        ? insights.currentPhase
+                        : CyclePhase.menstrual,
+                  ),
+                  size: 15,
+                  color: AppColors.accentPink,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  insights.hasHistory
+                      ? '${insights.currentPhase.displayName} (Estimated)'
+                      : 'No cycle logged yet',
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textDark,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -275,16 +526,215 @@ class _MyCycleScreenState extends ConsumerState<MyCycleScreen> {
     );
   }
 
-  String _nextPeriodLabel(CycleInsights insights) {
-    final next = insights.predictedNextPeriod;
-    final days = insights.daysUntilNextPeriod;
-    if (next == null) return 'Log your period to see predictions';
-    if (days != null && days < 0) {
-      return 'Next period predicted ${-days} day${-days == 1 ? '' : 's'} ago — log it if it started';
+  // ── 4 & 5. 4 Phase Square Tabs + Phase Detail Card ───────────────────────
+
+  Color _phaseColor(CyclePhase phase) {
+    switch (phase) {
+      case CyclePhase.menstrual:
+        return AppColors.accentCoral;
+      case CyclePhase.follicular:
+        return AppColors.accentPink;
+      case CyclePhase.ovulation:
+        return AppColors.accentOrange;
+      case CyclePhase.luteal:
+        return AppColors.accentOlive;
     }
-    if (days == null) return 'Next period predicted on ${DateFormat('d MMM').format(next)}';
-    return 'Next period predicted in $days day${days == 1 ? '' : 's'} '
-        '(${DateFormat('d MMM').format(next)})';
+  }
+
+  IconData _phaseIcon(CyclePhase phase) {
+    switch (phase) {
+      case CyclePhase.menstrual:
+        return Icons.water_drop_rounded;
+      case CyclePhase.follicular:
+        return Icons.local_florist_rounded;
+      case CyclePhase.ovulation:
+        return Icons.wb_sunny_rounded;
+      case CyclePhase.luteal:
+        return Icons.bedtime_rounded;
+    }
+  }
+
+  List<String> _phaseSymptoms(CyclePhase phase) {
+    switch (phase) {
+      case CyclePhase.menstrual:
+        return const ['Cramps', 'Fatigue', 'Lower back ache', 'Rest needed'];
+      case CyclePhase.follicular:
+        return const ['Rising energy', 'Clear focus', 'Light mood'];
+      case CyclePhase.ovulation:
+        return const ['Peak fertility', 'Vibrant energy', 'Glowing skin'];
+      case CyclePhase.luteal:
+        return const ['Bloating', 'Fatigue', 'Cravings', 'Mood shifts'];
+    }
+  }
+
+  Widget _buildPhaseTabsAndDetail(
+    CycleInsights insights,
+    CyclePhase activePhase,
+  ) {
+    final activeColor = _phaseColor(activePhase);
+    final paleBg = Color.lerp(AppColors.pureWhite, activeColor, 0.14)!;
+    final hasKnownLength =
+        insights.hasHistory && insights.averageCycleLength > 0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: CyclePhase.values.map((phase) {
+            final isSelected = phase == activePhase;
+            final color = _phaseColor(phase);
+            return Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    GestureDetector(
+                      onTap: () => setState(() => _selectedPhaseTab = phase),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        height: isSelected ? 64 : 56,
+                        decoration: BoxDecoration(
+                          color: color,
+                          borderRadius: BorderRadius.circular(20),
+                          border: isSelected
+                              ? Border.all(
+                                  color: AppColors.textDark.withValues(alpha: 0.25),
+                                  width: 1.5,
+                                )
+                              : null,
+                          boxShadow: isSelected
+                              ? [
+                                  BoxShadow(
+                                    color: color.withValues(alpha: 0.35),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ]
+                              : null,
+                        ),
+                        child: Center(
+                          child: Icon(
+                            _phaseIcon(phase),
+                            color: Colors.white,
+                            size: isSelected ? 24 : 20,
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      height: 10,
+                      child: isSelected
+                          ? CustomPaint(
+                              size: const Size(16, 10),
+                              painter: _TabPointerPainter(color: paleBg),
+                            )
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          width: double.infinity,
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: paleBg,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: activeColor.withValues(alpha: 0.32),
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: AppColors.shadowColor,
+                blurRadius: 10,
+                offset: Offset(0, 4),
+              ),
+            ],
+          ),
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            child: Column(
+              key: ValueKey(activePhase),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  activePhase.displayName,
+                  style: GoogleFonts.playfairDisplay(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textDark,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  hasKnownLength && insights.currentDayOfCycle > 0
+                      ? 'Day ${insights.currentDayOfCycle} of ${insights.averageCycleLength}'
+                      : 'Log your period to see cycle days',
+                  style: GoogleFonts.inter(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textMedium,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  _phaseDescription(activePhase),
+                  style: GoogleFonts.inter(
+                    fontSize: 13,
+                    height: 1.4,
+                    color: AppColors.textDark,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Typical symptoms',
+                  style: GoogleFonts.inter(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textMedium,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: _phaseSymptoms(activePhase).map((symptom) {
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.pureWhite.withValues(alpha: 0.88),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: activeColor.withValues(alpha: 0.25),
+                        ),
+                      ),
+                      child: Text(
+                        symptom,
+                        style: GoogleFonts.inter(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textDark,
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   // ── Calendar ──────────────────────────────────────────────────────────────
@@ -467,77 +917,88 @@ class _MyCycleScreenState extends ConsumerState<MyCycleScreen> {
   // ── Highlights ────────────────────────────────────────────────────────────
 
   Widget _buildHighlightsRow(CycleInsights insights) {
-    if (!insights.hasHistory) {
-      return const SizedBox.shrink();
-    }
-    final window = insights.fertileWindowStart != null
-        ? '${CycleCalculationService.shortDate(insights.fertileWindowStart!)} – '
-            '${CycleCalculationService.shortDate(insights.fertileWindowEnd!)}'
-        : '—';
-    final ovulation = insights.estimatedOvulation != null
-        ? CycleCalculationService.shortDate(insights.estimatedOvulation!)
-        : '—';
-    return Row(
-      children: [
-        Expanded(
-          child: _buildInfoPill(
-            icon: Icons.favorite_rounded,
-            title: 'Fertile Window',
-            subtitle: window,
-            color: AppColors.rosePink,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _buildInfoPill(
-            icon: Icons.wb_sunny_rounded,
-            title: 'Ovulation Day',
-            subtitle: ovulation,
-            color: AppColors.peachCoral,
-          ),
-        ),
-      ],
-    );
-  }
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
 
-  Widget _buildInfoPill({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required Color color,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
+    final start = insights.fertileWindowStart;
+    final end = insights.fertileWindowEnd;
+    final hasFertile = insights.hasHistory && start != null && end != null;
+
+    final String fertileDateText;
+    final String fertileSubText;
+    final String fertileStatus;
+    if (!hasFertile) {
+      fertileDateText = '--';
+      fertileSubText = 'Log your period to see this';
+      fertileStatus = 'No data';
+    } else {
+      final startDay = DateTime(start.year, start.month, start.day);
+      final endDay = DateTime(end.year, end.month, end.day);
+      fertileDateText =
+          '${DateFormat('MMM d').format(startDay)} - ${DateFormat('MMM d').format(endDay)}';
+      if (!today.isBefore(startDay) && !today.isAfter(endDay)) {
+        fertileSubText = 'Ongoing';
+        fertileStatus = 'Ongoing';
+      } else if (today.isBefore(startDay)) {
+        final diff = startDay.difference(today).inDays;
+        fertileSubText = 'In $diff day${diff == 1 ? '' : 's'}';
+        fertileStatus = 'Upcoming';
+      } else {
+        fertileSubText = 'Passed';
+        fertileStatus = 'Passed';
+      }
+    }
+
+    final ov = insights.estimatedOvulation;
+    final hasOv = insights.hasHistory && ov != null;
+    final String ovDateText;
+    final String ovSubText;
+    final String ovStatus;
+    if (!hasOv) {
+      ovDateText = '--';
+      ovSubText = 'Log your period to see this';
+      ovStatus = 'No data';
+    } else {
+      final ovDay = DateTime(ov.year, ov.month, ov.day);
+      ovDateText = DateFormat('MMM d').format(ovDay);
+      final diff = ovDay.difference(today).inDays;
+      if (diff == 0) {
+        ovSubText = 'Today';
+        ovStatus = 'Today';
+      } else if (diff > 0) {
+        ovSubText = 'In $diff day${diff == 1 ? '' : 's'}';
+        ovStatus = 'Upcoming';
+      } else {
+        ovSubText = 'Passed';
+        ovStatus = 'Passed';
+      }
+    }
+
+    return IntrinsicHeight(
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(icon, color: color, size: 20),
-          const SizedBox(width: 10),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: GoogleFonts.inter(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: color,
-                  ),
-                ),
-                Text(
-                  subtitle,
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    color: AppColors.textDark,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
+            child: _buildMetricCard(
+              icon: Icons.favorite_rounded,
+              title: 'Fertile Window',
+              primaryValue: fertileDateText,
+              relativeText: fertileSubText,
+              statusLabel: fertileStatus,
+              bgColor: AppColors.babyPink,
+              iconColor: AppColors.accentPink,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _buildMetricCard(
+              icon: Icons.wb_sunny_rounded,
+              title: 'Ovulation Day',
+              primaryValue: ovDateText,
+              relativeText: ovSubText,
+              statusLabel: ovStatus,
+              bgColor: const Color(0xFFFFF1E4),
+              iconColor: AppColors.accentOrange,
             ),
           ),
         ],
@@ -545,7 +1006,185 @@ class _MyCycleScreenState extends ConsumerState<MyCycleScreen> {
     );
   }
 
-  // ── Cycle Insights ────────────────────────────────────────────────────────
+  Widget _buildMetricCard({
+    required IconData icon,
+    required String title,
+    required String primaryValue,
+    required String relativeText,
+    required String statusLabel,
+    required Color bgColor,
+    required Color iconColor,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: iconColor.withValues(alpha: 0.28)),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.shadowColor,
+            blurRadius: 8,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: const BoxDecoration(
+                  color: AppColors.pureWhite,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: iconColor, size: 16),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textDark,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            primaryValue,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.inter(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textDark,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            relativeText,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.inter(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textMedium,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: AppColors.pureWhite.withValues(alpha: 0.88),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              statusLabel,
+              style: GoogleFonts.inter(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textDark,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCycleAnalysisCard(
+    CycleInsights insights,
+    PeriodLogsState periodLogs,
+  ) {
+    final loggedCount = periodLogs.records.length;
+    final isReady = loggedCount >= 2;
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: AppColors.pureWhite.withValues(alpha: 0.96),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.borderGrey),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.shadowColor,
+            blurRadius: 10,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(24),
+        child: InkWell(
+          onTap: () => _showCycleReportModal(context, insights, periodLogs),
+          borderRadius: BorderRadius.circular(24),
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: const BoxDecoration(
+                    color: AppColors.babyPink,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.bar_chart_rounded,
+                    color: AppColors.accentPink,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Cycle Analysis',
+                        style: GoogleFonts.playfairDisplay(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.darkGreen,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        isReady
+                            ? 'View your cycle trends, variation & full report'
+                            : 'Log 2 cycles to unlock your report ($loggedCount/2 logged)',
+                        style: GoogleFonts.inter(
+                          fontSize: 12,
+                          color: AppColors.textMedium,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppColors.textDark,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ── 6. Cycle Insights (Estimated) ─────────────────────────────────────────
 
   Widget _buildCycleInsightsCard(CycleInsights insights) {
     if (!insights.hasHistory) return const SizedBox.shrink();
@@ -556,66 +1195,123 @@ class _MyCycleScreenState extends ConsumerState<MyCycleScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        gradient: AppColors.cycleGradient,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.borderGrey.withValues(alpha: 0.4)),
+        color: AppColors.paleGreenCard,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.borderGrey),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.shadowColor,
+            blurRadius: 10,
+            offset: Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Text('🔮', style: TextStyle(fontSize: 16)),
-              const SizedBox(width: 8),
-              Text(
-                'Cycle Insights (Estimated)',
-                style: GoogleFonts.outfit(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textDark,
+              Container(
+                padding: const EdgeInsets.all(7),
+                decoration: const BoxDecoration(
+                  color: AppColors.babyPink,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.insights_rounded,
+                  size: 16,
+                  color: AppColors.accentPink,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Cycle Insights (Estimated)',
+                  style: GoogleFonts.playfairDisplay(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.darkGreen,
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          _insightRow('📅', 'Next expected period', next != null ? DateFormat('d MMM yyyy').format(next) : '—'),
-          _insightRow('🟣', 'Estimated fertile window',
-              insights.fertileWindowStart != null
-                  ? '${DateFormat('d MMM').format(insights.fertileWindowStart!)} – '
-                      '${DateFormat('d MMM').format(insights.fertileWindowEnd!)}'
-                  : '—'),
-          _insightRow('🔵', 'Estimated ovulation day', ovulation != null ? DateFormat('d MMM yyyy').format(ovulation) : '—'),
-          _insightRow('🩸', 'Average cycle length', '${insights.averageCycleLength} days'),
-          _insightRow('⏳', 'Average period length', '${insights.averagePeriodDuration} days'),
-          if (insights.cycleNumber > 0)
-            _insightRow('♻️', 'Current cycle #', '${insights.cycleNumber}'),
-          const SizedBox(height: 6),
-          Text(
-            'Predicted upcoming periods:',
-            style: GoogleFonts.inter(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textDark,
-            ),
+          const SizedBox(height: 14),
+          _insightRow(
+            Icons.calendar_today_outlined,
+            AppColors.accentPink,
+            'Next expected period',
+            next != null ? DateFormat('d MMM yyyy').format(next) : '--',
           ),
-          const SizedBox(height: 4),
-          for (final date in insights.predictedPeriodStarts)
-            Padding(
-              padding: const EdgeInsets.only(left: 8, bottom: 2),
-              child: Text(
-                '• ${DateFormat('d MMM yyyy').format(date)}',
-                style: GoogleFonts.inter(
-                  fontSize: 12,
-                  color: AppColors.textMedium,
-                ),
+          _insightRow(
+            Icons.favorite_border_rounded,
+            AppColors.accentCoral,
+            'Estimated fertile window',
+            insights.fertileWindowStart != null
+                ? '${DateFormat('d MMM').format(insights.fertileWindowStart!)} – '
+                    '${DateFormat('d MMM').format(insights.fertileWindowEnd!)}'
+                : '--',
+          ),
+          _insightRow(
+            Icons.wb_sunny_outlined,
+            AppColors.accentOrange,
+            'Estimated ovulation day',
+            ovulation != null
+                ? DateFormat('d MMM yyyy').format(ovulation)
+                : '--',
+          ),
+          _insightRow(
+            Icons.loop_rounded,
+            AppColors.darkGreen,
+            'Average cycle length',
+            insights.averageCycleLength > 0
+                ? '${insights.averageCycleLength} days'
+                : '--',
+          ),
+          _insightRow(
+            Icons.timelapse_rounded,
+            AppColors.accentOlive,
+            'Average period length',
+            insights.averagePeriodDuration > 0
+                ? '${insights.averagePeriodDuration} days'
+                : '--',
+          ),
+          if (insights.cycleNumber > 0)
+            _insightRow(
+              Icons.repeat_rounded,
+              AppColors.accentPink,
+              'Current cycle #',
+              '${insights.cycleNumber}',
+            ),
+          if (insights.predictedPeriodStarts.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Predicted upcoming periods:',
+              style: GoogleFonts.inter(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textDark,
               ),
             ),
-          const SizedBox(height: 10),
+            const SizedBox(height: 4),
+            for (final date in insights.predictedPeriodStarts)
+              Padding(
+                padding: const EdgeInsets.only(left: 8, bottom: 2),
+                child: Text(
+                  '• ${DateFormat('d MMM yyyy').format(date)}',
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    color: AppColors.textMedium,
+                  ),
+                ),
+              ),
+          ],
+          const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.6),
-              borderRadius: BorderRadius.circular(12),
+              color: AppColors.pureWhite.withValues(alpha: 0.8),
+              borderRadius: BorderRadius.circular(14),
             ),
             child: Text(
               'All dates shown here are estimates based on your logged cycle '
@@ -632,13 +1328,18 @@ class _MyCycleScreenState extends ConsumerState<MyCycleScreen> {
     );
   }
 
-  Widget _insightRow(String emoji, String label, String value) {
+  Widget _insightRow(
+    IconData icon,
+    Color iconColor,
+    String label,
+    String value,
+  ) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         children: [
-          Text(emoji, style: const TextStyle(fontSize: 13)),
-          const SizedBox(width: 8),
+          Icon(icon, size: 16, color: iconColor),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(
               label,
@@ -650,9 +1351,10 @@ class _MyCycleScreenState extends ConsumerState<MyCycleScreen> {
           ),
           Text(
             value,
+            textAlign: TextAlign.end,
             style: GoogleFonts.inter(
               fontSize: 12.5,
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w700,
               color: AppColors.textDark,
             ),
           ),
@@ -740,48 +1442,33 @@ class _MyCycleScreenState extends ConsumerState<MyCycleScreen> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
       decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: AppColors.borderGrey.withValues(alpha: 0.4),
-        ),
+        color: AppColors.paleGreenCard,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.borderGrey),
       ),
       child: Column(
         children: [
           const Icon(
             Icons.water_drop_outlined,
-            color: AppColors.softPurple,
-            size: 44,
+            color: AppColors.accentPink,
+            size: 40,
           ),
           const SizedBox(height: 10),
           Text(
             'Start tracking your period',
-            style: GoogleFonts.outfit(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: AppColors.textDark,
+            style: GoogleFonts.playfairDisplay(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: AppColors.darkGreen,
             ),
           ),
           const SizedBox(height: 4),
           Text(
-            'Tap "Add Period" to log and save your first period.',
+            'Tap "Add Period" below to log and save your first period.',
             textAlign: TextAlign.center,
             style: GoogleFonts.inter(
               fontSize: 12.5,
               color: AppColors.textMedium,
-            ),
-          ),
-          const SizedBox(height: 14),
-          ElevatedButton.icon(
-            onPressed: _showAddPeriodSheet,
-            icon: const Icon(Icons.add_rounded, size: 18),
-            label: const Text('Add Period'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.softPurple,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
             ),
           ),
         ],
@@ -799,11 +1486,16 @@ class _MyCycleScreenState extends ConsumerState<MyCycleScreen> {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: AppColors.borderGrey.withValues(alpha: 0.4),
-        ),
+        color: AppColors.pureWhite.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.borderGrey),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.shadowColor,
+            blurRadius: 8,
+            offset: Offset(0, 3),
+          ),
+        ],
       ),
       child: InkWell(
         onTap: () => _openPeriodDetail(record),
@@ -1060,54 +1752,322 @@ class _MyCycleScreenState extends ConsumerState<MyCycleScreen> {
     );
   }
 
-  void _showCycleReportModal(BuildContext context, CycleInsights insights) {
+  void _showCycleReportModal(
+    BuildContext context,
+    CycleInsights insights,
+    PeriodLogsState periodLogs,
+  ) {
+    final sorted = [...periodLogs.records]
+      ..sort((a, b) => a.startDate.compareTo(b.startDate));
+    final observedCycles = <({String label, int days})>[];
+    for (int i = 1; i < sorted.length; i++) {
+      final days = sorted[i].startDate.difference(sorted[i - 1].startDate).inDays;
+      if (days > 0) {
+        observedCycles.add((
+          label: DateFormat('MMM').format(sorted[i - 1].startDate),
+          days: days,
+        ));
+      }
+    }
+    final lastSix = observedCycles.length > 6
+        ? observedCycles.sublist(observedCycles.length - 6)
+        : observedCycles;
+
+    int? variationDays;
+    if (observedCycles.length >= 2) {
+      final minDays =
+          observedCycles.map((e) => e.days).reduce((a, b) => a < b ? a : b);
+      final maxDays =
+          observedCycles.map((e) => e.days).reduce((a, b) => a > b ? a : b);
+      variationDays = maxDays - minDays;
+    }
+
     final next = insights.predictedNextPeriod;
     final ovulation = insights.estimatedOvulation;
-    showDialog(
+    final fertileStr = insights.fertileWindowStart != null &&
+            insights.fertileWindowEnd != null
+        ? '${DateFormat('d MMM').format(insights.fertileWindowStart!)} - ${DateFormat('d MMM').format(insights.fertileWindowEnd!)}'
+        : '--';
+
+    final String summaryText;
+    if (sorted.length < 2) {
+      summaryText = 'Log 2 cycles to unlock your report.';
+    } else {
+      final avgStr = insights.averageCycleLength > 0
+          ? '${insights.averageCycleLength}-day average cycle'
+          : 'logged cycle history';
+      final regStr = insights.isRegular ? 'regular' : 'irregular';
+      final varStr = variationDays != null
+          ? ' with a $variationDays-day variation'
+          : '';
+      summaryText =
+          'Based on ${sorted.length} logged cycles, your pattern appears $regStr ($avgStr$varStr). '
+          'You are currently in ${insights.currentPhase.displayName}'
+          '${insights.currentDayOfCycle > 0 ? ' (Day ${insights.currentDayOfCycle})' : ''}.';
+    }
+
+    showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Row(
-          children: [
-            const Icon(Icons.analytics_rounded, color: AppColors.softPurple),
-            const SizedBox(width: 8),
-            Text('Cycle Analytics Report', style: GoogleFonts.outfit(fontWeight: FontWeight.bold)),
-          ],
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(ctx).height * 0.88,
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (!insights.hasHistory) ...[
-              Text(
-                'Log a period to unlock cycle analytics.',
-                style: GoogleFonts.inter(color: AppColors.textMedium),
-              ),
-            ] else ...[
-              Text('Average Cycle Length: ${insights.averageCycleLength} days (est.)', style: GoogleFonts.inter()),
-              const SizedBox(height: 6),
-              Text('Average Period Duration: ${insights.averagePeriodDuration} days (est.)', style: GoogleFonts.inter()),
-              const SizedBox(height: 6),
-              Text('Current Phase: ${insights.currentPhase.displayName} (estimated)', style: GoogleFonts.inter(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 6),
-              Text('Next Period (est.): ${next != null ? DateFormat('dd MMM yyyy').format(next) : '—'}', style: GoogleFonts.inter()),
-              const SizedBox(height: 6),
-              Text('Ovulation (est.): ${ovulation != null ? DateFormat('dd MMM yyyy').format(ovulation) : '—'}', style: GoogleFonts.inter()),
-              const SizedBox(height: 12),
-              Text(
-                'All values are estimates based on your logged cycle history, not medical advice.',
-                style: GoogleFonts.inter(
-                  fontSize: 11,
-                  color: AppColors.textMedium,
-                  fontStyle: FontStyle.italic,
+        decoration: const BoxDecoration(
+          color: AppColors.creamWhite,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.borderGrey,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
                 ),
-              ),
-            ],
-          ],
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.analytics_outlined,
+                      color: AppColors.accentPink,
+                      size: 22,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Cycle Analysis Report',
+                        style: GoogleFonts.playfairDisplay(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.darkGreen,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: AppColors.textDark,
+                      ),
+                      onPressed: () => Navigator.pop(ctx),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+
+                if (sorted.length < 2)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: AppColors.paleGreenCard,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: AppColors.borderGrey),
+                    ),
+                    child: Column(
+                      children: [
+                        const Icon(
+                          Icons.bar_chart_rounded,
+                          size: 36,
+                          color: AppColors.darkGreen,
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Log 2 cycles to unlock your report',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.playfairDisplay(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.darkGreen,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Once at least 2 period starts are logged, your cycle length chart, variation, and full summary will appear here.',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.inter(
+                            fontSize: 12.5,
+                            color: AppColors.textMedium,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else ...[
+                  // Summary box
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppColors.babyPink,
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(
+                        color: AppColors.accentPink.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Text(
+                      summaryText,
+                      style: GoogleFonts.inter(
+                        fontSize: 13,
+                        height: 1.45,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Key metrics 2x2
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _ReportMetricBox(
+                          label: 'Avg Cycle Length',
+                          value: insights.averageCycleLength > 0
+                              ? '${insights.averageCycleLength} days'
+                              : '--',
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _ReportMetricBox(
+                          label: 'Avg Period Length',
+                          value: insights.averagePeriodDuration > 0
+                              ? '${insights.averagePeriodDuration} days'
+                              : '--',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _ReportMetricBox(
+                          label: 'Regularity',
+                          value: insights.isRegular ? 'Regular' : 'Irregular',
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _ReportMetricBox(
+                          label: 'Variation',
+                          value: variationDays != null
+                              ? '$variationDays days'
+                              : '--',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Last 6 cycle lengths chart
+                  if (lastSix.isNotEmpty) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.pureWhite,
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(color: AppColors.borderGrey),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Last ${lastSix.length} Cycle Lengths (days)',
+                            style: GoogleFonts.inter(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textDark,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          _CycleLengthBarChart(entries: lastSix),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+
+                  // Phase & estimates
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppColors.paleGreenCard,
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: AppColors.borderGrey),
+                    ),
+                    child: Column(
+                      children: [
+                        _insightRow(
+                          Icons.spa_outlined,
+                          AppColors.darkGreen,
+                          'Current phase & day',
+                          insights.currentDayOfCycle > 0
+                              ? '${insights.currentPhase.displayName} (Day ${insights.currentDayOfCycle})'
+                              : insights.currentPhase.displayName,
+                        ),
+                        _insightRow(
+                          Icons.calendar_today_outlined,
+                          AppColors.accentPink,
+                          'Next period (est.)',
+                          next != null
+                              ? DateFormat('d MMM yyyy').format(next)
+                              : '--',
+                        ),
+                        _insightRow(
+                          Icons.favorite_border_rounded,
+                          AppColors.accentCoral,
+                          'Fertile window (est.)',
+                          fertileStr,
+                        ),
+                        _insightRow(
+                          Icons.wb_sunny_outlined,
+                          AppColors.accentOrange,
+                          'Ovulation (est.)',
+                          ovulation != null
+                              ? DateFormat('d MMM yyyy').format(ovulation)
+                              : '--',
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                ],
+
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.pureWhite.withValues(alpha: 0.85),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.borderGrey),
+                  ),
+                  child: Text(
+                    'Estimates only, not for contraception or diagnosis.',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.inter(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textMedium,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
-        ],
       ),
     );
   }
@@ -1384,6 +2344,144 @@ class _DayDetailSheet extends StatelessWidget {
           fontWeight: FontWeight.w600,
           color: fg,
         ),
+      ),
+    );
+  }
+}
+
+class _TabPointerPainter extends CustomPainter {
+  final Color color;
+
+  const _TabPointerPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    final path = Path()
+      ..moveTo(size.width / 2, 0)
+      ..lineTo(0, size.height)
+      ..lineTo(size.width, size.height)
+      ..close();
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _TabPointerPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+class _ReportMetricBox extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _ReportMetricBox({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.pureWhite,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.borderGrey),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.inter(
+              fontSize: 11.5,
+              color: AppColors.textMedium,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.inter(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textDark,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CycleLengthBarChart extends StatelessWidget {
+  final List<({String label, int days})> entries;
+
+  const _CycleLengthBarChart({required this.entries});
+
+  @override
+  Widget build(BuildContext context) {
+    final maxDays =
+        entries.map((e) => e.days).reduce((a, b) => a > b ? a : b).clamp(1, 90);
+
+    return SizedBox(
+      height: 130,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: entries.map((entry) {
+          final ratio = (entry.days / maxDays).clamp(0.15, 1.0);
+          return Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 5),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Text(
+                    '${entry.days}',
+                    style: GoogleFonts.inter(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: FractionallySizedBox(
+                        heightFactor: ratio,
+                        child: Container(
+                          width: 24,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [
+                                AppColors.blushPinkLight,
+                                AppColors.accentPink,
+                              ],
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                            ),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    entry.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
+                      fontSize: 11,
+                      color: AppColors.textMedium,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }).toList(),
       ),
     );
   }
