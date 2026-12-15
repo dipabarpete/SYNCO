@@ -96,6 +96,8 @@ flutter:
     - assets/exercises/
     - assets/flowers/
     - assets/ICONS/
+    - assets/lottie/
+    - assets/data/
 
 
 

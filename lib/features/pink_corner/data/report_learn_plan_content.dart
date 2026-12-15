@@ -1,5 +1,7 @@
+import '../../../models/cycle_data.dart';
 import '../../kyra/data/fixed_wellness_plans.dart';
 import '../../kyra/models/lab_report_models.dart';
+import '../../wellness/women_exercise_model.dart';
 
 class DayMealPlan {
   final String day;
@@ -29,27 +31,11 @@ class NutrientFoodHighlight {
   });
 }
 
-class BeginnerExerciseItem {
-  final String name;
-  final String lottieAsset;
-  final String repsOrTime;
-  final int timerSeconds;
-  final String formTips;
-
-  const BeginnerExerciseItem({
-    required this.name,
-    required this.lottieAsset,
-    required this.repsOrTime,
-    required this.timerSeconds,
-    required this.formTips,
-  });
-}
-
 class DayExerciseSchedule {
   final String day;
   final bool isRestDay;
   final String title;
-  final List<BeginnerExerciseItem> exercises;
+  final List<WomenExercise> exercises;
 
   const DayExerciseSchedule({
     required this.day,
@@ -88,14 +74,6 @@ class LearnReportPlanResult {
 class ReportLearnPlanContent {
   static const String foodSupportDisclaimer =
       'Food supports your levels, but may not be enough on its own. Ask your doctor about treatment.';
-
-  static const List<String> expectedLottieFiles = [
-    'assets/exercises/march.json',
-    'assets/exercises/glute_bridge.json',
-    'assets/exercises/squat.json',
-    'assets/exercises/wall_pushup.json',
-    'assets/exercises/gentle_stretch.json',
-  ];
 
   static const List<String> _hormoneKeywords = [
     'tsh',
@@ -243,7 +221,12 @@ class ReportLearnPlanContent {
 
     final exercises = exerciseHoldReason != null
         ? const <DayExerciseSchedule>[]
-        : _buildWeeklyExercises(gentleOnly: report.hasVeryAbnormal);
+        : buildWeeklyExerciseSchedule(
+            availableExercises: _defaultAnimatedExercises,
+            cyclePhase: null,
+            abnormalHormones: abnormalHormones,
+            gentleOnly: report.hasVeryAbnormal,
+          );
 
     return LearnReportPlanResult(
       hasReport: true,
@@ -257,6 +240,87 @@ class ReportLearnPlanContent {
       weeklyExercises: exercises,
     );
   }
+
+  static const List<WomenExercise> _defaultAnimatedExercises = [
+    WomenExercise(
+      id: 'cobra_pose',
+      name: 'Cobra Pose (Bhujangasana)',
+      description:
+          'A gentle floor backbend that opens the chest and softens lower-back tension.',
+      category: WomenExerciseCategory.crampRelief,
+      cyclePhases: ['menstrual', 'follicular', 'luteal'],
+      level: 'Gentle',
+      durationMinutes: 3,
+      playbackSpeed: 0.85,
+      steps: [
+        'Lie face down on a soft mat with legs extended.',
+        'Lift your chest gently while keeping lower ribs grounded.',
+      ],
+      benefits:
+          'May help ease lower-back tightness and supports gentle abdominal relaxation.',
+      caution: 'Stop if you feel pain or dizziness.',
+      lottieFile: 'Bhujangasana.json',
+      textOnly: false,
+    ),
+    WomenExercise(
+      id: 'seated_mindful_yoga',
+      name: 'Seated Mindful Yoga & Belly Breath',
+      description: 'Slow seated breathing and upper-body softening for calm focus.',
+      category: WomenExerciseCategory.stressRelief,
+      cyclePhases: ['menstrual', 'follicular', 'ovulation', 'luteal'],
+      level: 'Gentle',
+      durationMinutes: 4,
+      playbackSpeed: 1.0,
+      steps: [
+        'Sit comfortably with your spine tall and shoulders relaxed.',
+        'Inhale for 4 counts and exhale slowly for 6 counts.',
+      ],
+      benefits:
+          'May help ease tension and supports a calmer nervous system.',
+      caution: 'Stop if you feel pain or dizziness.',
+      lottieFile: 'yoga animation.json',
+      textOnly: false,
+    ),
+    WomenExercise(
+      id: 'light_treadmill_walk',
+      name: 'Light Treadmill Walk',
+      description:
+          'An easy, steady-paced indoor walk to support daily energy and circulation.',
+      category: WomenExerciseCategory.pcos,
+      cyclePhases: ['follicular', 'ovulation', 'luteal'],
+      level: 'Beginner',
+      durationMinutes: 10,
+      playbackSpeed: 0.85,
+      steps: [
+        'Start at a comfortable conversational pace.',
+        'Cool down slowly for the final 2 minutes.',
+      ],
+      benefits:
+          'Supports steady daily movement, gentle circulation, and balanced energy levels.',
+      caution: 'Stop if you feel pain or dizziness.',
+      lottieFile: 'Work From Home - Treadmill.json',
+      textOnly: false,
+    ),
+    WomenExercise(
+      id: 'tree_pose',
+      name: 'Tree Pose (Vrksasana)',
+      description:
+          'A grounded standing balance that builds quiet posture and leg steadiness.',
+      category: WomenExerciseCategory.toning,
+      cyclePhases: ['follicular', 'ovulation'],
+      level: 'Beginner',
+      durationMinutes: 3,
+      playbackSpeed: 0.9,
+      steps: [
+        'Stand tall near a wall or chair for light support.',
+        'Rest one foot on your ankle or calf and breathe steadily.',
+      ],
+      benefits: 'Supports ankle and leg stability and upright posture.',
+      caution: 'Stop if you feel pain or dizziness.',
+      lottieFile: 'Tree pose yoga.json',
+      textOnly: false,
+    ),
+  ];
 
   static List<DayMealPlan> _buildWeeklyMeals({
     required bool isVeg,
@@ -365,65 +429,123 @@ class ReportLearnPlanContent {
     ];
   }
 
-  static List<DayExerciseSchedule> _buildWeeklyExercises({
+  /// Builds a Mon–Sun exercise schedule using the local "Move with your cycle"
+  /// exercises filtered by the user's current cycle phase and report findings.
+  static List<DayExerciseSchedule> buildWeeklyExerciseSchedule({
+    required List<WomenExercise> availableExercises,
+    required CyclePhase? cyclePhase,
+    required List<String> abnormalHormones,
     required bool gentleOnly,
   }) {
-    const march = BeginnerExerciseItem(
-      name: 'Gentle March in Place',
-      lottieAsset: 'assets/exercises/march.json',
-      repsOrTime: '60 sec',
-      timerSeconds: 60,
-      formTips: 'Stand tall, lift knees comfortably, swing arms naturally, and breathe steadily.',
+    final animated = availableExercises.where((e) => e.hasLottie).toList();
+    if (animated.isEmpty) return const [];
+
+    WomenExercise pickOrFallback(bool Function(WomenExercise) test, int idx) {
+      for (final e in animated) {
+        if (test(e)) return e;
+      }
+      return animated[idx % animated.length];
+    }
+
+    final cobra = pickOrFallback(
+      (e) => e.category == WomenExerciseCategory.crampRelief,
+      0,
     );
-    const bridge = BeginnerExerciseItem(
-      name: 'Glute Bridge',
-      lottieAsset: 'assets/exercises/glute_bridge.json',
-      repsOrTime: '10 reps',
-      timerSeconds: 45,
-      formTips: 'Lie on your back with knees bent, press heels down, and lift hips smoothly without arching your lower back.',
+    final calmYoga = pickOrFallback(
+      (e) => e.category == WomenExerciseCategory.stressRelief,
+      1,
     );
-    const squat = BeginnerExerciseItem(
-      name: 'Chair-Supported Mini Squat',
-      lottieAsset: 'assets/exercises/squat.json',
-      repsOrTime: '8 reps',
-      timerSeconds: 45,
-      formTips: 'Keep feet shoulder-width apart, sit hips back gently as if tapping a chair, keep knees aligned.',
+    final walk = pickOrFallback(
+      (e) => e.category == WomenExerciseCategory.pcos,
+      2,
     );
-    const wallPushup = BeginnerExerciseItem(
-      name: 'Wall Push-Up',
-      lottieAsset: 'assets/exercises/wall_pushup.json',
-      repsOrTime: '10 reps',
-      timerSeconds: 45,
-      formTips: 'Stand an arm-length from a wall, keep body straight, bend elbows slowly, and press back.',
-    );
-    const stretch = BeginnerExerciseItem(
-      name: 'Gentle Mobility Stretch',
-      lottieAsset: 'assets/exercises/gentle_stretch.json',
-      repsOrTime: '60 sec',
-      timerSeconds: 60,
-      formTips: 'Roll shoulders back slowly and take deep belly breaths without forcing any range of motion.',
+    final tree = pickOrFallback(
+      (e) => e.category == WomenExerciseCategory.toning,
+      3,
     );
 
-    if (gentleOnly) {
-      return const [
-        DayExerciseSchedule(day: 'Mon', title: 'Gentle Mobility', exercises: [march, stretch]),
-        DayExerciseSchedule(day: 'Tue', isRestDay: true, title: 'Rest & Recovery'),
-        DayExerciseSchedule(day: 'Wed', title: 'Light Floor & Wall', exercises: [bridge, stretch]),
-        DayExerciseSchedule(day: 'Thu', isRestDay: true, title: 'Rest & Recovery'),
-        DayExerciseSchedule(day: 'Fri', title: 'Gentle Mobility', exercises: [march, wallPushup]),
-        DayExerciseSchedule(day: 'Sat', title: 'Easy Stretch', exercises: [stretch]),
-        DayExerciseSchedule(day: 'Sun', isRestDay: true, title: 'Rest & Recovery'),
+    final isRestorativePhase = gentleOnly ||
+        cyclePhase == CyclePhase.menstrual ||
+        cyclePhase == CyclePhase.luteal;
+    final hasHormoneOrPcosFinding = abnormalHormones.isNotEmpty;
+
+    if (isRestorativePhase) {
+      return [
+        DayExerciseSchedule(
+          day: 'Mon',
+          title: 'Gentle Relief & Breath',
+          exercises: [cobra, calmYoga],
+        ),
+        const DayExerciseSchedule(
+          day: 'Tue',
+          isRestDay: true,
+          title: 'Rest & Recovery',
+        ),
+        DayExerciseSchedule(
+          day: 'Wed',
+          title: hasHormoneOrPcosFinding ? 'Calm & Light Walk' : 'Mindful Flow',
+          exercises: hasHormoneOrPcosFinding ? [calmYoga, walk] : [calmYoga],
+        ),
+        const DayExerciseSchedule(
+          day: 'Thu',
+          isRestDay: true,
+          title: 'Rest & Recovery',
+        ),
+        DayExerciseSchedule(
+          day: 'Fri',
+          title: 'Gentle Mobility',
+          exercises: [cobra],
+        ),
+        DayExerciseSchedule(
+          day: 'Sat',
+          title: 'Easy Breath & Walk',
+          exercises: [calmYoga, if (!gentleOnly) walk],
+        ),
+        const DayExerciseSchedule(
+          day: 'Sun',
+          isRestDay: true,
+          title: 'Rest & Recovery',
+        ),
       ];
     }
 
-    return const [
-      DayExerciseSchedule(day: 'Mon', title: 'Lower Body & Warm-up', exercises: [march, bridge]),
-      DayExerciseSchedule(day: 'Tue', title: 'Upper Body & Posture', exercises: [wallPushup, stretch]),
-      DayExerciseSchedule(day: 'Wed', title: 'Beginner Strength', exercises: [march, squat]),
-      DayExerciseSchedule(day: 'Thu', isRestDay: true, title: 'Rest Day'),
-      DayExerciseSchedule(day: 'Fri', title: 'Full Body Gentle', exercises: [bridge, wallPushup]),
-      DayExerciseSchedule(day: 'Sat', title: 'Mobility & Flow', exercises: [march, squat, stretch]),
-      DayExerciseSchedule(day: 'Sun', isRestDay: true, title: 'Rest Day'),
+    // Follicular / Ovulation or general active schedule
+    return [
+      DayExerciseSchedule(
+        day: 'Mon',
+        title: hasHormoneOrPcosFinding ? 'Metabolic & Calm Start' : 'Gentle Start',
+        exercises: [walk, calmYoga],
+      ),
+      DayExerciseSchedule(
+        day: 'Tue',
+        title: 'Balance & Posture',
+        exercises: [tree, cobra],
+      ),
+      DayExerciseSchedule(
+        day: 'Wed',
+        title: 'Steady Walk & Flow',
+        exercises: [walk],
+      ),
+      const DayExerciseSchedule(
+        day: 'Thu',
+        isRestDay: true,
+        title: 'Rest & Recovery',
+      ),
+      DayExerciseSchedule(
+        day: 'Fri',
+        title: 'Core & Balance',
+        exercises: [cobra, tree],
+      ),
+      DayExerciseSchedule(
+        day: 'Sat',
+        title: 'Weekend Flow',
+        exercises: [calmYoga, walk],
+      ),
+      const DayExerciseSchedule(
+        day: 'Sun',
+        isRestDay: true,
+        title: 'Rest & Recovery',
+      ),
     ];
   }
 }

@@ -5,7 +5,7 @@ import 'package:hersync/features/health/health_tracking_screen.dart';
 import 'package:hersync/features/health/models/health_entries.dart';
 import 'package:hersync/features/health/providers/health_data_provider.dart';
 import 'package:hersync/features/health/screens/health_history_screen.dart';
-import 'package:hersync/features/health/widgets/health_dashboard_widgets.dart';
+import 'package:hersync/features/health/widgets/health_redesign_widgets.dart';
 import 'package:hersync/features/health/widgets/sleep_tracker_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hersync/features/health/data/local_health_data_repository.dart';
@@ -46,7 +46,7 @@ void main() {
     expect(find.text('Kyra AI'), findsWidgets);
     expect(find.text('SYNCO AI'), findsNothing);
     expect(find.text('Health Trackers'), findsOneWidget);
-    expect(find.byType(TrackerGridCard), findsNWidgets(8));
+    expect(find.byType(TrackerCard), findsNWidgets(8));
 
     for (final label in const [
       'Sleep',
@@ -60,7 +60,7 @@ void main() {
     ]) {
       expect(
         find.descendant(
-          of: find.byType(TrackerGridCard),
+          of: find.byType(TrackerCard),
           matching: find.text(label),
         ),
         findsOneWidget,
@@ -72,7 +72,7 @@ void main() {
     final container = createContainer();
     await pumpScreen(tester, container);
 
-    for (final card in find.byType(TrackerGridCard).evaluate()) {
+    for (final card in find.byType(TrackerCard).evaluate()) {
       expect(
         find.descendant(
           of: find.byWidget(card.widget),
@@ -89,7 +89,7 @@ void main() {
 
     await tester.tap(
       find.descendant(
-        of: find.byType(TrackerGridCard).first,
+        of: find.byType(TrackerCard).first,
         matching: find.text('Sleep'),
       ),
     );
@@ -116,7 +116,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final sleepCard = find.descendant(
-      of: find.byType(TrackerGridCard).first,
+      of: find.byType(TrackerCard).first,
       matching: find.text('Sleep'),
     );
     expect(sleepCard, findsOneWidget);
@@ -174,7 +174,7 @@ void main() {
     await pumpScreen(tester, container);
 
     expect(find.text('AI found no important patterns yet'), findsOneWidget);
-    expect(find.text('Your patterns will appear here.'), findsOneWidget);
+    expect(find.text('Your patterns will appear here'), findsOneWidget);
     expect(find.text('How you can improve'), findsNothing);
   });
 }

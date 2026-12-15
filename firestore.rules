@@ -79,6 +79,12 @@ service cloud.firestore {
       }
     }
 
+    // Hospitals collection (publicly readable directory)
+    match /hospitals/{hospitalId} {
+      allow read: if true;
+      allow create, update, delete: if isOwner(hospitalId);
+    }
+
     // Doctor verification records. These contain sensitive identity and
     // credential information, so only the owning doctor may read or write
     // them - ordinary users can never access them.

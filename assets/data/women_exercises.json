@@ -1,0 +1,125 @@
+{
+  "decoration_lottie": "Woman doing Yoga.json",
+  "exercises": [
+    {
+      "id": "cobra_pose",
+      "name": "Cobra Pose (Bhujangasana)",
+      "description": "A gentle floor backbend that opens the chest and softens lower-back tension.",
+      "category": "cramp_relief",
+      "cycle_phases": ["menstrual", "follicular", "luteal"],
+      "level": "Gentle",
+      "duration_minutes": 3,
+      "playback_speed": 0.85,
+      "steps": [
+        "Lie face down on a soft mat with legs extended and tops of your feet resting gently.",
+        "Place your palms flat under your shoulders with elbows tucked close to your ribs.",
+        "Inhale slowly and lift your chest a few inches, keeping your lower ribs grounded.",
+        "Hold for 3 calm breaths without straining your neck, then lower down on an exhale."
+      ],
+      "benefits": "May help ease lower-back tightness and supports gentle abdominal relaxation.",
+      "caution": "Stop if you feel pain or dizziness.",
+      "lottie": "Bhujangasana.json",
+      "text_only": false
+    },
+    {
+      "id": "seated_mindful_yoga",
+      "name": "Seated Mindful Yoga & Belly Breath",
+      "description": "Slow seated breathing and upper-body softening for calm focus.",
+      "category": "stress_relief",
+      "cycle_phases": ["menstrual", "follicular", "ovulation", "luteal"],
+      "level": "Gentle",
+      "duration_minutes": 4,
+      "playback_speed": 1.0,
+      "steps": [
+        "Sit comfortably cross-legged on a mat or cushion with your spine tall and shoulders relaxed.",
+        "Rest one hand on your belly and one on your chest.",
+        "Inhale through your nose for 4 counts, feeling your belly rise softly.",
+        "Exhale slowly for 6 counts, letting your jaw and shoulders drop."
+      ],
+      "benefits": "May help ease tension and supports a calmer nervous system through steady breathing.",
+      "caution": "Stop if you feel pain or dizziness.",
+      "lottie": "yoga animation.json",
+      "text_only": false
+    },
+    {
+      "id": "light_treadmill_walk",
+      "name": "Light Treadmill Walk",
+      "description": "An easy, steady-paced indoor walk to support daily energy and circulation.",
+      "category": "pcos",
+      "cycle_phases": ["follicular", "ovulation", "luteal"],
+      "level": "Beginner",
+      "duration_minutes": 10,
+      "playback_speed": 0.85,
+      "steps": [
+        "Start at a comfortable, conversational pace where you can breathe easily through your nose.",
+        "Keep your gaze forward, shoulders relaxed, and arms swinging naturally at your sides.",
+        "Maintain a steady rhythm without rushing or pushing into breathlessness.",
+        "Slow your pace gradually for the final 2 minutes to cool down."
+      ],
+      "benefits": "Supports steady daily movement, gentle circulation, and balanced energy levels.",
+      "caution": "Stop if you feel pain or dizziness.",
+      "lottie": "Work From Home - Treadmill.json",
+      "text_only": false
+    },
+    {
+      "id": "tree_pose",
+      "name": "Tree Pose (Vrksasana)",
+      "description": "A grounded standing balance that builds quiet posture and leg steadiness.",
+      "category": "toning",
+      "cycle_phases": ["follicular", "ovulation"],
+      "level": "Beginner",
+      "duration_minutes": 3,
+      "playback_speed": 0.9,
+      "steps": [
+        "Stand tall with feet hip-width apart near a wall or chair for light support if needed.",
+        "Shift weight into your left foot and place your right foot gently against your ankle or calf (avoiding the knee).",
+        "Bring your palms together at your heart or reach overhead as your balance settles.",
+        "Breathe steadily for 30 seconds, then switch sides."
+      ],
+      "benefits": "Supports ankle and leg stability, upright posture, and mindful balance.",
+      "caution": "Stop if you feel pain or dizziness.",
+      "lottie": "Tree pose yoga.json",
+      "text_only": false
+    },
+    {
+      "id": "pelvic_tilt_release",
+      "name": "Pelvic Tilt & Floor Release",
+      "description": "Subtle supine pelvic tilts to unwind deep lower-belly and hip stiffness.",
+      "category": "pelvic_floor",
+      "cycle_phases": ["menstrual", "luteal"],
+      "level": "Gentle",
+      "duration_minutes": 4,
+      "playback_speed": 1.0,
+      "steps": [
+        "Lie on your back with knees bent and feet flat on the floor, hip-width apart.",
+        "Exhale and gently tilt your pelvis so your lower back presses softly into the mat.",
+        "Inhale and release back to a natural curve without arching.",
+        "Repeat slowly 8 to 10 times in sync with your breath."
+      ],
+      "benefits": "Supports gentle pelvic floor awareness and may help ease lower-back heaviness.",
+      "caution": "Stop if you feel pain or dizziness.",
+      "lottie": null,
+      "text_only": true
+    },
+    {
+      "id": "supine_butterfly_stretch",
+      "name": "Supine Butterfly Stretch",
+      "description": "A supported reclined hip opener for restful days and gentle cramp comfort.",
+      "category": "cramp_relief",
+      "cycle_phases": ["menstrual", "luteal"],
+      "level": "Gentle",
+      "duration_minutes": 5,
+      "playback_speed": 1.0,
+      "steps": [
+        "Lie on your back and bring the soles of your feet together, letting knees open outward.",
+        "Place a folded towel or pillow under each thigh if your hips feel tight.",
+        "Rest your hands over your lower belly and close your eyes.",
+        "Stay here for 5 slow, unhurried breaths."
+      ],
+      "benefits": "May help ease pelvic and inner-thigh tightness and supports restful relaxation.",
+      "caution": "Stop if you feel pain or dizziness.",
+      "lottie": null,
+      "text_only": true
+    }
+  ]
+}

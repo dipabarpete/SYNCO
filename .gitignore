@@ -1,5 +1,8 @@
 # Miscellaneous
 secrets.json
+*firebase-adminsdk*.json
+service-account*.json
+serviceAccount*.json
 *.class
 *.log
 *.pyc
