@@ -55,11 +55,15 @@ class GeminiService {
     String? inlineDataBase64,
     String? responseMimeType,
     int? maxOutputTokens,
+    List<Map<String, dynamic>>? history,
   }) {
     final dataSig = inlineDataBase64 == null
         ? ''
         : '${inlineDataBase64.length}:${inlineDataBase64.hashCode}';
-    return '${systemInstruction ?? ''}|$prompt|$responseMimeType|$maxOutputTokens|$dataSig';
+    final histSig = history == null || history.isEmpty
+        ? ''
+        : '${history.length}:${history.map((m) => m['parts']).join('|').hashCode}';
+    return '${systemInstruction ?? ''}|$prompt|$responseMimeType|$maxOutputTokens|$dataSig|$histSig';
   }
 
   void _storeCache(String key, String value) {
@@ -75,7 +79,9 @@ class GeminiService {
     String? inlineDataBase64,
     String? mimeType,
     String? responseMimeType,
-    int maxOutputTokens = 400,
+    Map<String, dynamic>? responseSchema,
+    List<Map<String, dynamic>>? history,
+    int maxOutputTokens = 1536,
     bool minimalThinking = true,
   }) {
     final parts = <Map<String, dynamic>>[
@@ -92,6 +98,14 @@ class GeminiService {
         },
     ];
 
+    final contents = <Map<String, dynamic>>[
+      if (history != null) ...history,
+      {
+        'role': 'user',
+        'parts': parts,
+      },
+    ];
+
     return <String, dynamic>{
       if (systemInstruction != null && systemInstruction.isNotEmpty)
         'system_instruction': {
@@ -99,16 +113,12 @@ class GeminiService {
             {'text': systemInstruction},
           ],
         },
-      'contents': [
-        {
-          'role': 'user',
-          'parts': parts,
-        },
-      ],
+      'contents': contents,
       'generationConfig': <String, dynamic>{
         'maxOutputTokens': maxOutputTokens,
         if (minimalThinking) 'thinkingConfig': {'thinkingLevel': 'minimal'},
         if (responseMimeType != null) 'responseMimeType': responseMimeType,
+        if (responseSchema != null) 'responseSchema': responseSchema,
       },
     };
   }
@@ -126,14 +136,17 @@ class GeminiService {
     );
   }
 
-  /// Sends a non-streaming request with caching, timeout, and no retries on 429.
+  /// Sends a non-streaming request with caching, timeout, finishReason checks,
+  /// and 1 automatic retry for transient failures or MAX_TOKENS (never on 429).
   Future<String> generateContent({
     required String prompt,
     String? systemInstruction,
     String? inlineDataBase64,
     String? mimeType,
     String? responseMimeType,
-    int maxOutputTokens = 400,
+    Map<String, dynamic>? responseSchema,
+    List<Map<String, dynamic>>? history,
+    int maxOutputTokens = 1536,
     bool minimalThinking = true,
     Duration timeout = defaultTimeout,
   }) async {
@@ -150,53 +163,86 @@ class GeminiService {
       inlineDataBase64: inlineDataBase64,
       responseMimeType: responseMimeType,
       maxOutputTokens: maxOutputTokens,
+      history: history,
     );
     final cached = _cache[cKey];
     if (cached != null) return cached;
 
     final sw = kDebugMode ? (Stopwatch()..start()) : null;
+    String? lastTruncatedText;
 
-    final payload = _buildPayload(
-      prompt: prompt,
-      systemInstruction: systemInstruction,
-      inlineDataBase64: inlineDataBase64,
-      mimeType: mimeType,
-      responseMimeType: responseMimeType,
-      maxOutputTokens: maxOutputTokens,
-      minimalThinking: minimalThinking,
-    );
-
-    final http.Response response;
-    try {
-      response = await _client
-          .post(
-            Uri.parse('$_baseEndpoint:generateContent'),
-            headers: {
-              'Content-Type': 'application/json',
-              'x-goog-api-key': key,
-            },
-            body: jsonEncode(payload),
-          )
-          .timeout(timeout);
-    } on TimeoutException {
-      throw const GeminiApiException(
-        408,
-        'Gemini request timed out. Please check your connection and try again.',
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final tokenBudget =
+          attempt == 0 ? maxOutputTokens : (maxOutputTokens < 2048 ? 2048 : maxOutputTokens);
+      final payload = _buildPayload(
+        prompt: prompt,
+        systemInstruction: systemInstruction,
+        inlineDataBase64: inlineDataBase64,
+        mimeType: mimeType,
+        responseMimeType: responseMimeType,
+        responseSchema: responseSchema,
+        history: history,
+        maxOutputTokens: tokenBudget,
+        minimalThinking: minimalThinking,
       );
-    }
 
-    if (response.statusCode != 200) {
-      throw _mapHttpError(response.statusCode);
-    }
-
-    final text = _extractTextFromJson(response.body);
-    if (text != null && text.isNotEmpty) {
-      _storeCache(cKey, text);
-      if (sw != null) {
-        sw.stop();
-        debugPrint('[GeminiService] generateContent total=${sw.elapsedMilliseconds}ms');
+      final http.Response response;
+      try {
+        response = await _client
+            .post(
+              Uri.parse('$_baseEndpoint:generateContent'),
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': key,
+              },
+              body: jsonEncode(payload),
+            )
+            .timeout(timeout);
+      } on TimeoutException {
+        if (attempt == 0) continue;
+        throw const GeminiApiException(
+          408,
+          'Gemini request timed out. Please check your connection and try again.',
+        );
       }
-      return text;
+
+      if (response.statusCode == 429) {
+        throw _mapHttpError(429);
+      }
+      if (response.statusCode != 200) {
+        if (attempt == 0 && response.statusCode >= 500) continue;
+        throw _mapHttpError(response.statusCode);
+      }
+
+      final info = _extractCandidateInfo(response.body);
+      if (info.isBlocked) {
+        throw const GeminiApiException(
+          400,
+          'I could not complete that safely. Please rephrase or consult your doctor.',
+        );
+      }
+
+      final text = info.text;
+      if (text != null && text.isNotEmpty) {
+        if (info.finishReason == 'MAX_TOKENS') {
+          lastTruncatedText = text;
+          if (attempt == 0) continue;
+          // Return partial output on second attempt so tolerant parsers can recover.
+          return text;
+        }
+        _storeCache(cKey, text);
+        if (sw != null) {
+          sw.stop();
+          debugPrint('[GeminiService] generateContent total=${sw.elapsedMilliseconds}ms');
+        }
+        return text;
+      }
+
+      if (attempt == 0) continue;
+    }
+
+    if (lastTruncatedText != null && lastTruncatedText.isNotEmpty) {
+      return lastTruncatedText;
     }
 
     throw const GeminiApiException(
@@ -206,12 +252,14 @@ class GeminiService {
   }
 
   /// Streams text chunks via SSE (`:streamGenerateContent?alt=sse`) as they arrive.
+  /// Checks `finishReason` and retries once on transient stream errors (not 429).
   Stream<String> streamContent({
     required String prompt,
     String? systemInstruction,
     String? inlineDataBase64,
     String? mimeType,
-    int maxOutputTokens = 350,
+    List<Map<String, dynamic>>? history,
+    int maxOutputTokens = 1536,
     bool minimalThinking = true,
     Duration timeout = defaultTimeout,
   }) async* {
@@ -227,6 +275,7 @@ class GeminiService {
       systemInstruction: systemInstruction,
       inlineDataBase64: inlineDataBase64,
       maxOutputTokens: maxOutputTokens,
+      history: history,
     );
     final cached = _cache[cKey];
     if (cached != null) {
@@ -236,63 +285,97 @@ class GeminiService {
 
     final sw = kDebugMode ? (Stopwatch()..start()) : null;
     int? firstChunkMs;
-
-    final request = http.Request(
-      'POST',
-      Uri.parse('$_baseEndpoint:streamGenerateContent?alt=sse'),
-    )
-      ..headers['Content-Type'] = 'application/json'
-      ..headers['x-goog-api-key'] = key
-      ..body = jsonEncode(
-        _buildPayload(
-          prompt: prompt,
-          systemInstruction: systemInstruction,
-          inlineDataBase64: inlineDataBase64,
-          mimeType: mimeType,
-          maxOutputTokens: maxOutputTokens,
-          minimalThinking: minimalThinking,
-        ),
-      );
-
-    final http.StreamedResponse streamed;
-    try {
-      streamed = await _client.send(request).timeout(timeout);
-    } on TimeoutException {
-      throw const GeminiApiException(
-        408,
-        'Gemini request timed out. Please check your connection and try again.',
-      );
-    }
-
-    if (streamed.statusCode != 200) {
-      throw _mapHttpError(streamed.statusCode);
-    }
-
     final buffer = StringBuffer();
-    final lines = streamed.stream
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())
-        .timeout(timeout);
+    String? finishReason;
 
-    try {
-      await for (final line in lines) {
-        if (!line.startsWith('data:')) continue;
-        final jsonStr = line.substring(5).trim();
-        if (jsonStr.isEmpty || jsonStr == '[DONE]') continue;
-        final chunk = _extractTextFromJson(jsonStr);
-        if (chunk != null && chunk.isNotEmpty) {
-          if (sw != null && firstChunkMs == null) {
-            firstChunkMs = sw.elapsedMilliseconds;
-          }
-          buffer.write(chunk);
-          yield chunk;
-        }
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final tokenBudget =
+          attempt == 0 ? maxOutputTokens : (maxOutputTokens < 2048 ? 2048 : maxOutputTokens);
+      final request = http.Request(
+        'POST',
+        Uri.parse('$_baseEndpoint:streamGenerateContent?alt=sse'),
+      )
+        ..headers['Content-Type'] = 'application/json'
+        ..headers['x-goog-api-key'] = key
+        ..body = jsonEncode(
+          _buildPayload(
+            prompt: prompt,
+            systemInstruction: systemInstruction,
+            inlineDataBase64: inlineDataBase64,
+            mimeType: mimeType,
+            history: history,
+            maxOutputTokens: tokenBudget,
+            minimalThinking: minimalThinking,
+          ),
+        );
+
+      final http.StreamedResponse streamed;
+      try {
+        streamed = await _client.send(request).timeout(timeout);
+      } on TimeoutException {
+        if (attempt == 0 && buffer.isEmpty) continue;
+        throw const GeminiApiException(
+          408,
+          'Gemini request timed out. Please check your connection and try again.',
+        );
       }
-    } on TimeoutException {
-      throw const GeminiApiException(
-        408,
-        'Gemini stream timed out. Please try again.',
-      );
+
+      if (streamed.statusCode == 429) {
+        throw _mapHttpError(429);
+      }
+      if (streamed.statusCode != 200) {
+        if (attempt == 0 && streamed.statusCode >= 500 && buffer.isEmpty) {
+          continue;
+        }
+        throw _mapHttpError(streamed.statusCode);
+      }
+
+      final lines = streamed.stream
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .timeout(timeout);
+
+      try {
+        await for (final line in lines) {
+          if (!line.startsWith('data:')) continue;
+          final jsonStr = line.substring(5).trim();
+          if (jsonStr.isEmpty || jsonStr == '[DONE]') continue;
+          final info = _extractCandidateInfo(jsonStr);
+          if (info.finishReason != null) {
+            finishReason = info.finishReason;
+          }
+          if (info.isBlocked) {
+            throw const GeminiApiException(
+              400,
+              'I could not complete that safely. Please rephrase or consult your doctor.',
+            );
+          }
+          final chunk = info.text;
+          if (chunk != null && chunk.isNotEmpty) {
+            if (sw != null && firstChunkMs == null) {
+              firstChunkMs = sw.elapsedMilliseconds;
+            }
+            buffer.write(chunk);
+            yield chunk;
+          }
+        }
+      } on TimeoutException {
+        if (attempt == 0 && buffer.isEmpty) continue;
+        throw const GeminiApiException(
+          408,
+          'Gemini stream timed out. Please try again.',
+        );
+      }
+
+      if (buffer.isNotEmpty) {
+        break;
+      }
+      if (attempt == 1) {
+        throw const GeminiApiException(
+          500,
+          'Gemini returned an empty response. Please try again.',
+        );
+      }
     }
 
     final fullText = buffer.toString().trim();
@@ -303,36 +386,59 @@ class GeminiService {
       );
     }
 
-    _storeCache(cKey, fullText);
+    if (finishReason != 'MAX_TOKENS') {
+      _storeCache(cKey, fullText);
+    }
     if (sw != null) {
       sw.stop();
       debugPrint(
-        '[GeminiService] streamContent firstChunk=${firstChunkMs ?? -1}ms total=${sw.elapsedMilliseconds}ms',
+        '[GeminiService] streamContent firstChunk=${firstChunkMs ?? -1}ms total=${sw.elapsedMilliseconds}ms finish=$finishReason',
       );
     }
   }
 
-  String? _extractTextFromJson(String rawJson) {
+  ({String? text, String? finishReason, bool isBlocked}) _extractCandidateInfo(
+    String rawJson,
+  ) {
     try {
       final decoded = jsonDecode(rawJson);
-      if (decoded is! Map<String, dynamic>) return null;
+      if (decoded is! Map<String, dynamic>) {
+        return (text: null, finishReason: null, isBlocked: false);
+      }
       final candidates = decoded['candidates'];
-      if (candidates is! List || candidates.isEmpty) return null;
+      if (candidates is! List || candidates.isEmpty) {
+        return (text: null, finishReason: null, isBlocked: false);
+      }
       final first = candidates.first;
-      if (first is! Map) return null;
+      if (first is! Map) {
+        return (text: null, finishReason: null, isBlocked: false);
+      }
+      final finishReason = first['finishReason']?.toString();
+      final isBlocked = finishReason == 'SAFETY' ||
+          finishReason == 'PROHIBITED_CONTENT' ||
+          finishReason == 'BLOCKLIST';
+
       final content = first['content'];
-      if (content is! Map) return null;
+      if (content is! Map) {
+        return (text: null, finishReason: finishReason, isBlocked: isBlocked);
+      }
       final parts = content['parts'];
-      if (parts is! List || parts.isEmpty) return null;
+      if (parts is! List || parts.isEmpty) {
+        return (text: null, finishReason: finishReason, isBlocked: isBlocked);
+      }
       final buf = StringBuffer();
       for (final p in parts) {
         if (p is Map && p['text'] is String) {
           buf.write(p['text'] as String);
         }
       }
-      return buf.toString();
+      return (
+        text: buf.toString(),
+        finishReason: finishReason,
+        isBlocked: isBlocked,
+      );
     } catch (_) {
-      return null;
+      return (text: null, finishReason: null, isBlocked: false);
     }
   }
 }

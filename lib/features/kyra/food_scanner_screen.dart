@@ -4,31 +4,74 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
+import 'package:shimmer/shimmer.dart';
 import '../../core/gemini_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/synco_ui.dart';
+import '../../models/cycle_data.dart';
+import '../../providers/app_providers.dart';
+import '../auth/providers/auth_provider.dart';
+import 'models/food_analysis_result.dart';
+import 'models/lab_report_models.dart';
 import 'services/ai_analysis_service.dart';
+import 'widgets/ai_response_widgets.dart';
 
-class FoodScannerScreen extends StatefulWidget {
+Uint8List _compressFoodImageBytes(Uint8List rawBytes) {
+  try {
+    final decoded = img.decodeImage(rawBytes);
+    if (decoded == null) return rawBytes;
+    final needsResize = decoded.width > 1024 || decoded.height > 1024;
+    final resized = needsResize
+        ? img.copyResize(
+            decoded,
+            width: decoded.width >= decoded.height ? 1024 : null,
+            height: decoded.height > decoded.width ? 1024 : null,
+          )
+        : decoded;
+    return Uint8List.fromList(img.encodeJpg(resized, quality: 80));
+  } catch (_) {
+    return rawBytes;
+  }
+}
+
+class _FoodScanSheetState {
+  final bool isLoading;
+  final FoodAnalysisResult? result;
+  final String? errorMessage;
+
+  const _FoodScanSheetState({
+    this.isLoading = false,
+    this.result,
+    this.errorMessage,
+  });
+}
+
+class FoodScannerScreen extends ConsumerStatefulWidget {
   const FoodScannerScreen({super.key});
 
   @override
-  State<FoodScannerScreen> createState() => _FoodScannerScreenState();
+  ConsumerState<FoodScannerScreen> createState() => _FoodScannerScreenState();
 }
 
-class _FoodScannerScreenState extends State<FoodScannerScreen>
+class _FoodScannerScreenState extends ConsumerState<FoodScannerScreen>
     with SingleTickerProviderStateMixin {
   String? _imageBase64;
   Uint8List? _imageBytes;
   bool _isLoading = false;
   bool _hasError = false;
-  String? _analysisResult;
+  String? _errorMessage;
+  FoodAnalysisResult? _structuredResult;
+  bool _isSheetOpen = false;
+  final ValueNotifier<_FoodScanSheetState> _sheetNotifier = ValueNotifier(
+    const _FoodScanSheetState(),
+  );
   final AiAnalysisService _apiService = AiAnalysisService();
   final ImagePicker _picker = ImagePicker();
 
-  // One controller only (the earlier version declared it twice).
   late final AnimationController _scanLine;
 
   @override
@@ -43,7 +86,32 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
   @override
   void dispose() {
     _scanLine.dispose();
+    _sheetNotifier.dispose();
     super.dispose();
+  }
+
+  FoodUserContext _buildUserContext() {
+    final reports =
+        ref.read(confirmedReportsProvider).valueOrNull ??
+        const <ConfirmedLabReport>[];
+    final latestReport = reports.isNotEmpty ? reports.first : null;
+    final cycle = ref.read(cycleDataProvider);
+    final profile = ref.read(authNotifierProvider).userProfile;
+    final safety = latestReport?.safetyAnswers;
+
+    final dietPref = safety?.foodPreference;
+    final allergies = safety != null && safety.foodAllergies.isNotEmpty
+        ? safety.foodAllergies.join(', ')
+        : null;
+
+    return FoodUserContext(
+      latestReport: latestReport,
+      cyclePhase: cycle.currentPhase.displayName,
+      cycleDay: cycle.currentDayOfCycle,
+      pcosStatus: profile?.diagnosisStatus.name,
+      dietPreference: dietPref,
+      foodAllergies: allergies,
+    );
   }
 
   Future<void> _pickImage(ImageSource source) async {
@@ -54,27 +122,35 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
         imageQuality: 80,
       );
       if (image != null) {
+        if (!mounted) return;
         setState(() {
           _isLoading = true;
           _hasError = false;
-          _analysisResult = null;
+          _errorMessage = null;
+          _structuredResult = null;
         });
-        final bytes = await image.readAsBytes();
+        final rawBytes = await image.readAsBytes();
+        final bytes = rawBytes.lengthInBytes > 320 * 1024
+            ? await compute(_compressFoodImageBytes, rawBytes)
+            : rawBytes;
         if (!mounted) return;
         setState(() {
           _imageBytes = bytes;
           _imageBase64 = base64Encode(bytes);
         });
+        _sheetNotifier.value = const _FoodScanSheetState(isLoading: true);
+        _openResultSheet();
         await _analyzeFood();
       }
     } on PlatformException catch (e) {
       if (!mounted) return;
-      final isDenied = e.code.toLowerCase().contains('denied') ||
+      final isDenied =
+          e.code.toLowerCase().contains('denied') ||
           e.code.toLowerCase().contains('permission');
       setState(() {
         _isLoading = false;
         _hasError = true;
-        _analysisResult = isDenied
+        _errorMessage = isDenied
             ? 'Camera or photo permission was denied. Please allow access in your device settings to scan food.'
             : 'Could not open the camera or gallery. Please try again.';
       });
@@ -83,7 +159,7 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
       setState(() {
         _isLoading = false;
         _hasError = true;
-        _analysisResult = 'Could not capture that photo. Please try again.';
+        _errorMessage = 'Could not capture that photo. Please try again.';
       });
     }
   }
@@ -94,67 +170,66 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
     setState(() {
       _isLoading = true;
       _hasError = false;
-      _analysisResult = null;
+      _errorMessage = null;
+      _structuredResult = null;
     });
+    _sheetNotifier.value = const _FoodScanSheetState(isLoading: true);
 
-    final buffer = StringBuffer();
     try {
-      await for (final chunk in _apiService.streamFoodAnalysis(
-        _imageBase64!,
-        'Analyze this food briefly for PCOS & cycle nutrition.',
-      )) {
-        buffer.write(chunk);
-        if (!mounted) return;
-        setState(() {
-          _isLoading = false;
-          _hasError = false;
-          _analysisResult = buffer.toString();
-        });
-      }
-      if (mounted && _analysisResult != null && _analysisResult!.isNotEmpty) {
-        _openResultSheet();
-      }
+      final result = await _apiService.analyzeFoodStructured(
+        imageBase64: _imageBase64!,
+        userContext: _buildUserContext(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _hasError = false;
+        _structuredResult = result;
+      });
+      _sheetNotifier.value = _FoodScanSheetState(result: result);
     } on GeminiConfigException catch (e) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _hasError = true;
-          _analysisResult = e.message;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _hasError = true;
+        _errorMessage = e.message;
+      });
+      _sheetNotifier.value = _FoodScanSheetState(errorMessage: e.message);
     } on GeminiApiException catch (e) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _hasError = true;
-          _analysisResult = e.message;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _hasError = true;
+        _errorMessage = e.message;
+      });
+      _sheetNotifier.value = _FoodScanSheetState(errorMessage: e.message);
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _hasError = true;
-          _analysisResult =
-              'Unable to analyze this meal right now. Please try again.';
-        });
-      }
+      if (!mounted) return;
+      const msg = 'Unable to analyze this meal right now. Please try again.';
+      setState(() {
+        _isLoading = false;
+        _hasError = true;
+        _errorMessage = msg;
+      });
+      _sheetNotifier.value = const _FoodScanSheetState(errorMessage: msg);
     }
   }
 
   void _openResultSheet() {
-    if (_analysisResult == null) return;
+    if (_isSheetOpen) return;
+    _isSheetOpen = true;
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _FoodResultSheet(
+      builder: (_) => FoodResultSheet(
         imageBytes: _imageBytes,
-        analysisText: _analysisResult!,
-        hasError: _hasError,
+        stateListenable: _sheetNotifier,
         onRetry: _imageBase64 != null ? _analyzeFood : null,
       ),
-    );
+    ).whenComplete(() {
+      _isSheetOpen = false;
+    });
   }
 
   Widget _buildTopBar() {
@@ -180,12 +255,13 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
             color: AppColors.pureWhite.withValues(alpha: 0.9),
             borderRadius: BorderRadius.circular(999),
             child: InkWell(
-              onTap:
-                  _isLoading ? null : () => _pickImage(ImageSource.gallery),
+              onTap: _isLoading ? null : () => _pickImage(ImageSource.gallery),
               borderRadius: BorderRadius.circular(999),
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(color: AppColors.borderGrey),
@@ -278,17 +354,18 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
                                 fit: BoxFit.contain,
                                 errorBuilder: (context, error, stackTrace) =>
                                     const Icon(
-                                  Icons.restaurant_rounded,
-                                  size: 52,
-                                  color: AppColors.accentPink,
-                                ),
+                                      Icons.restaurant_rounded,
+                                      size: 52,
+                                      color: AppColors.accentPink,
+                                    ),
                               ),
                             ),
                           ),
                         if (_imageBytes != null)
                           Container(
-                            color: Colors.black
-                                .withValues(alpha: _isLoading ? 0.22 : 0.05),
+                            color: Colors.black.withValues(
+                              alpha: _isLoading ? 0.22 : 0.05,
+                            ),
                           ),
                         if (_isLoading)
                           Center(
@@ -298,11 +375,11 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
                                 vertical: 9,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.creamWhite
-                                    .withValues(alpha: 0.95),
+                                color: AppColors.creamWhite.withValues(
+                                  alpha: 0.95,
+                                ),
                                 borderRadius: BorderRadius.circular(999),
-                                border:
-                                    Border.all(color: AppColors.borderGrey),
+                                border: Border.all(color: AppColors.borderGrey),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -349,8 +426,9 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
                           borderRadius: BorderRadius.circular(999),
                           boxShadow: [
                             BoxShadow(
-                              color:
-                                  AppColors.accentPink.withValues(alpha: 0.6),
+                              color: AppColors.accentPink.withValues(
+                                alpha: 0.6,
+                              ),
                               blurRadius: 8,
                             ),
                           ],
@@ -436,7 +514,10 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            _hasError ? 'Scan Notice' : 'Meal Analysis Ready',
+                            _hasError
+                                ? 'Scan Notice'
+                                : (_structuredResult?.foodName ??
+                                      'Meal Analysis Ready'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.playfairDisplay(
@@ -453,13 +534,16 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
                             ),
                             decoration: BoxDecoration(
                               color: _hasError
-                                  ? AppColors.accentCoral
-                                      .withValues(alpha: 0.14)
+                                  ? AppColors.accentCoral.withValues(
+                                      alpha: 0.14,
+                                    )
                                   : AppColors.paleGreenCard,
                               borderRadius: BorderRadius.circular(999),
                             ),
                             child: Text(
-                              _hasError ? 'Tap for details' : 'Tap to open report',
+                              _hasError
+                                  ? 'Tap for details'
+                                  : 'Tap to open report',
                               style: GoogleFonts.inter(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
@@ -533,7 +617,9 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
 
   @override
   Widget build(BuildContext context) {
-    final hasResult = _analysisResult != null && _analysisResult!.isNotEmpty;
+    final hasResult =
+        _structuredResult != null ||
+        (_hasError && _errorMessage != null && _errorMessage!.isNotEmpty);
     final screenWidth = MediaQuery.sizeOf(context).width;
     final boxSize = math.min(screenWidth * 0.68, 270.0);
 
@@ -669,16 +755,15 @@ class _CornerBracketsPainter extends CustomPainter {
       oldDelegate.color != color;
 }
 
-class _FoodResultSheet extends StatelessWidget {
+class FoodResultSheet extends StatelessWidget {
   final Uint8List? imageBytes;
-  final String analysisText;
-  final bool hasError;
+  final ValueListenable<_FoodScanSheetState> stateListenable;
   final VoidCallback? onRetry;
 
-  const _FoodResultSheet({
+  const FoodResultSheet({
+    super.key,
     required this.imageBytes,
-    required this.analysisText,
-    required this.hasError,
+    required this.stateListenable,
     this.onRetry,
   });
 
@@ -686,7 +771,7 @@ class _FoodResultSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+        maxHeight: MediaQuery.sizeOf(context).height * 0.90,
       ),
       decoration: const BoxDecoration(
         color: AppColors.creamWhite,
@@ -694,304 +779,563 @@ class _FoodResultSheet extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.borderGrey,
-                    borderRadius: BorderRadius.circular(999),
+        child: ValueListenableBuilder<_FoodScanSheetState>(
+          valueListenable: stateListenable,
+          builder: (context, sheetState, _) {
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppColors.borderGrey,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
                   ),
+                  const SizedBox(height: 16),
+                  if (sheetState.isLoading)
+                    _FoodSkeletonLoader(imageBytes: imageBytes)
+                  else if (sheetState.errorMessage != null)
+                    _FoodErrorView(
+                      imageBytes: imageBytes,
+                      message: sheetState.errorMessage!,
+                      onRetry: onRetry,
+                    )
+                  else if (sheetState.result != null &&
+                      !sheetState.result!.isFood)
+                    _FoodErrorView(
+                      imageBytes: imageBytes,
+                      title: 'Could not detect food, try again',
+                      message:
+                          'Please point the camera at a meal, snack, or nutrition label and try scanning again.',
+                      onRetry: onRetry,
+                    )
+                  else if (sheetState.result != null)
+                    _FoodStructuredResultView(
+                      imageBytes: imageBytes,
+                      result: sheetState.result!,
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _FoodSkeletonLoader extends StatelessWidget {
+  final Uint8List? imageBytes;
+
+  const _FoodSkeletonLoader({required this.imageBytes});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            if (imageBytes != null) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: Image.memory(
+                  imageBytes!,
+                  width: 68,
+                  height: 68,
+                  fit: BoxFit.cover,
                 ),
               ),
-              const SizedBox(height: 16),
-
-              if (imageBytes != null) ...[
-                Container(
-                  width: double.infinity,
-                  height: 200,
-                  decoration: BoxDecoration(
-                    color: AppColors.pureWhite,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: AppColors.borderGrey),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: AppColors.shadowColor,
-                        blurRadius: 12,
-                        offset: Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(24),
-                    child: Image.memory(imageBytes!, fit: BoxFit.cover),
-                  ),
-                ),
-                const SizedBox(height: 16),
-              ],
-
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
+              const SizedBox(width: 14),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Text(
-                      hasError ? 'Could Not Analyze' : 'Meal Report',
-                      style: GoogleFonts.playfairDisplay(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.darkGreen,
-                      ),
+                  Text(
+                    'Analyzing your meal...',
+                    style: GoogleFonts.playfairDisplay(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.darkGreen,
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: hasError
-                          ? AppColors.accentCoral.withValues(alpha: 0.14)
-                          : AppColors.babyPink,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      hasError ? 'Error' : 'PCOS Nutrition',
-                      style: GoogleFonts.inter(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: hasError
-                            ? AppColors.accentCoral
-                            : AppColors.textDark,
-                      ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Checking nutrition against your profile',
+                    style: GoogleFonts.inter(
+                      fontSize: 12.5,
+                      color: AppColors.textMedium,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
-
-              if (!hasError) ..._buildParsedNutritionSections(analysisText),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Shimmer.fromColors(
+          baseColor: AppColors.babyPink.withValues(alpha: 0.45),
+          highlightColor: AppColors.pureWhite,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(18),
+                width: 160,
+                height: 36,
                 decoration: BoxDecoration(
-                  color: hasError
-                      ? const Color(0xFFFFF0EE)
-                      : AppColors.paleGreenCard,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: hasError
-                        ? AppColors.accentCoral.withValues(alpha: 0.35)
-                        : AppColors.borderGrey,
-                  ),
-                ),
-                child: Text(
-                  analysisText,
-                  style: GoogleFonts.inter(
-                    fontSize: 14,
-                    color: AppColors.textDark,
-                    height: 1.5,
-                  ),
+                  color: AppColors.pureWhite,
+                  borderRadius: BorderRadius.circular(999),
                 ),
               ),
-              const SizedBox(height: 18),
-
-              if (hasError && onRetry != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: SyncoSecondaryPillButton(
-                    label: 'Retry Analysis',
-                    onPressed: () {
-                      Navigator.pop(context);
-                      onRetry!();
-                    },
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                height: 54,
+                decoration: BoxDecoration(
+                  color: AppColors.pureWhite,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                height: 118,
+                decoration: BoxDecoration(
+                  color: AppColors.pureWhite,
+                  borderRadius: BorderRadius.circular(24),
+                ),
+              ),
+              const SizedBox(height: 14),
+              GridView.count(
+                crossAxisCount: 3,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                childAspectRatio: 1.5,
+                children: List.generate(
+                  6,
+                  (_) => Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.pureWhite,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
                   ),
                 ),
-
-              SyncoPillButton(
-                label: 'Scan Another Meal',
-                onPressed: () => Navigator.pop(context),
               ),
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  /// Extracts only real nutrient numbers mentioned in [text] (never invents
-  /// values) to display Negatives (coral) and Positives (olive) progress bars.
-  List<Widget> _buildParsedNutritionSections(String text) {
-    final negatives = <({String label, String value, double ratio})>[];
-    final positives = <({String label, String value, double ratio})>[];
-
-    void tryAdd(
-      RegExp pattern,
-      String label,
-      double dailyMax,
-      List<({String label, String value, double ratio})> target,
-    ) {
-      final match = pattern.firstMatch(text);
-      if (match == null) return;
-      final numStr = match.group(1);
-      final unit = match.group(2) ?? '';
-      final val = double.tryParse(numStr ?? '');
-      if (val == null || val <= 0) return;
-      target.add((
-        label: label,
-        value: '$numStr$unit',
-        ratio: (val / dailyMax).clamp(0.08, 1.0),
-      ));
-    }
-
-    tryAdd(
-      RegExp(r'(?:added\s+)?sugars?\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*(g|mg)?',
-          caseSensitive: false),
-      'Sugar',
-      50,
-      negatives,
-    );
-    tryAdd(
-      RegExp(
-          r'(?:sat(?:urated)?\s*fat|fats?)\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*(g|mg)?',
-          caseSensitive: false),
-      'Fats',
-      65,
-      negatives,
-    );
-    tryAdd(
-      RegExp(r'sodium\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*(mg|g)?',
-          caseSensitive: false),
-      'Sodium',
-      2300,
-      negatives,
-    );
-    tryAdd(
-      RegExp(r'cholesterol\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*(mg|g)?',
-          caseSensitive: false),
-      'Cholesterol',
-      300,
-      negatives,
-    );
-
-    tryAdd(
-      RegExp(r'proteins?\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*(g|mg)?',
-          caseSensitive: false),
-      'Protein',
-      50,
-      positives,
-    );
-    tryAdd(
-      RegExp(r'fib(?:er|re)\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*(g|mg)?',
-          caseSensitive: false),
-      'Fiber',
-      28,
-      positives,
-    );
-    tryAdd(
-      RegExp(r'(?:calories|energy)\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*(kcal|cal)?',
-          caseSensitive: false),
-      'Energy',
-      2000,
-      positives,
-    );
-
-    if (negatives.isEmpty && positives.isEmpty) return const [];
-
-    return [
-      if (negatives.isNotEmpty) ...[
-        _NutrientBarsSection(
-          title: 'Negatives',
-          barColor: AppColors.accentCoral,
-          items: negatives,
-        ),
-        const SizedBox(height: 12),
       ],
-      if (positives.isNotEmpty) ...[
-        _NutrientBarsSection(
-          title: 'Positives',
-          barColor: AppColors.accentOlive,
-          items: positives,
-        ),
-        const SizedBox(height: 14),
-      ],
-    ];
+    );
   }
 }
 
-class _NutrientBarsSection extends StatelessWidget {
+class _FoodErrorView extends StatelessWidget {
+  final Uint8List? imageBytes;
   final String title;
-  final Color barColor;
-  final List<({String label, String value, double ratio})> items;
+  final String message;
+  final VoidCallback? onRetry;
 
-  const _NutrientBarsSection({
-    required this.title,
-    required this.barColor,
-    required this.items,
+  const _FoodErrorView({
+    required this.imageBytes,
+    this.title = 'Could Not Analyze',
+    required this.message,
+    this.onRetry,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.pureWhite,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.borderGrey),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: GoogleFonts.playfairDisplay(
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textDark,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (imageBytes != null) ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(22),
+            child: Image.memory(
+              imageBytes!,
+              width: double.infinity,
+              height: 160,
+              fit: BoxFit.cover,
             ),
           ),
-          const SizedBox(height: 10),
-          for (int i = 0; i < items.length; i++) ...[
-            if (i > 0) const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  items[i].label,
-                  style: GoogleFonts.inter(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textDark,
-                  ),
-                ),
-                Text(
-                  items[i].value,
-                  style: GoogleFonts.inter(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textMedium,
-                  ),
-                ),
-              ],
+          const SizedBox(height: 16),
+        ],
+        Text(
+          title,
+          style: GoogleFonts.playfairDisplay(
+            fontSize: 23,
+            fontWeight: FontWeight.w700,
+            color: AppColors.darkGreen,
+          ),
+        ),
+        const SizedBox(height: 12),
+        AiResponseCard(
+          backgroundColor: const Color(0xFFFFF0EE),
+          borderColor: AppColors.accentCoral.withValues(alpha: 0.35),
+          child: Text(
+            message,
+            style: GoogleFonts.inter(
+              fontSize: 13.5,
+              color: AppColors.textDark,
+              height: 1.5,
             ),
-            const SizedBox(height: 5),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: LinearProgressIndicator(
-                value: items[i].ratio,
-                minHeight: 7,
-                backgroundColor: AppColors.lightGrey,
-                valueColor: AlwaysStoppedAnimation<Color>(barColor),
+          ),
+        ),
+        const SizedBox(height: 18),
+        if (onRetry != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: SyncoSecondaryPillButton(
+              label: 'Retry Analysis',
+              onPressed: onRetry,
+            ),
+          ),
+        SyncoPillButton(
+          label: 'Scan Another Meal',
+          onPressed: () => Navigator.pop(context),
+        ),
+      ],
+    );
+  }
+}
+
+class _FoodStructuredResultView extends StatelessWidget {
+  final Uint8List? imageBytes;
+  final FoodAnalysisResult result;
+
+  const _FoodStructuredResultView({
+    required this.imageBytes,
+    required this.result,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final nutrition = result.nutrition;
+    final tiles = [
+      (
+        label: 'Calories',
+        value: nutrition.calories,
+        bg: const Color(0xFFFDF0F4),
+      ),
+      (label: 'Protein', value: nutrition.protein, bg: const Color(0xFFF3F7EC)),
+      (label: 'Carbs', value: nutrition.carbs, bg: const Color(0xFFFFF4E8)),
+      (label: 'Sugar', value: nutrition.sugar, bg: const Color(0xFFFFECEA)),
+      (label: 'Fat', value: nutrition.fat, bg: const Color(0xFFFFF7E5)),
+      (label: 'Fiber', value: nutrition.fiber, bg: const Color(0xFFEAF5EA)),
+      (label: 'Sodium', value: nutrition.sodium, bg: const Color(0xFFF4F1FB)),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // 1. Food thumbnail + name + verdict pill + one-line reason + description
+        _StaggeredFadeSlide(
+          delayMs: 0,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  if (imageBytes != null) ...[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: Image.memory(
+                        imageBytes!,
+                        width: 68,
+                        height: 68,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          result.foodName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.playfairDisplay(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.darkGreen,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        VerdictPill(verdict: result.verdict),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                result.verdictReason,
+                style: GoogleFonts.inter(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.darkGreen,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                result.description,
+                style: GoogleFonts.inter(
+                  fontSize: 13.5,
+                  color: AppColors.textDark,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // 2. Why this is for you
+        if (result.whyForYou.isNotEmpty) ...[
+          _StaggeredFadeSlide(
+            delayMs: 80,
+            child: AiResponseCard(
+              title: 'Why this is for you',
+              backgroundColor: AppColors.paleGreenCard,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (int i = 0; i < result.whyForYou.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 8),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.only(top: 6),
+                          child: Icon(
+                            Icons.circle,
+                            size: 6,
+                            color: AppColors.darkGreen,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            result.whyForYou[i],
+                            style: GoogleFonts.inter(
+                              fontSize: 13.5,
+                              color: AppColors.textDark,
+                              height: 1.45,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
               ),
             ),
-          ],
+          ),
+          const SizedBox(height: 14),
         ],
-      ),
+
+        // 3. Nutrition grid
+        _StaggeredFadeSlide(
+          delayMs: 150,
+          child: AiResponseCard(
+            title: 'Nutrition breakdown',
+            child: GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: tiles.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: 1.45,
+              ),
+              itemBuilder: (_, i) => NutritionTile(
+                label: tiles[i].label,
+                value: tiles[i].value,
+                backgroundColor: tiles[i].bg,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // 4. Portion & Make it healthier
+        _StaggeredFadeSlide(
+          delayMs: 210,
+          child: AiResponseCard(
+            title: 'Make it healthier',
+            backgroundColor: AppColors.pureWhite,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.babyPink,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.pie_chart_outline_rounded,
+                        size: 15,
+                        color: AppColors.accentPink,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'Portion: ${result.portion}',
+                          style: GoogleFonts.inter(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textDark,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (result.healthierWay.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  for (int i = 0; i < result.healthierWay.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 6),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.only(top: 6),
+                          child: Icon(
+                            Icons.circle,
+                            size: 6,
+                            color: AppColors.accentPink,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            result.healthierWay[i],
+                            style: GoogleFonts.inter(
+                              fontSize: 13.5,
+                              color: AppColors.textDark,
+                              height: 1.45,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+                if (result.tip.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    result.tip,
+                    style: GoogleFonts.inter(
+                      fontSize: 13,
+                      color: AppColors.textMedium,
+                      height: 1.45,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+
+        // 5. Better alternatives
+        if (result.betterAlternatives.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          _StaggeredFadeSlide(
+            delayMs: 260,
+            child: AiResponseCard(
+              title: 'Better alternatives',
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: result.betterAlternatives
+                    .map(
+                      (alt) => Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFF4E8),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: AppColors.accentOrange.withValues(
+                              alpha: 0.35,
+                            ),
+                          ),
+                        ),
+                        child: Text(
+                          alt,
+                          style: GoogleFonts.inter(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textDark,
+                          ),
+                        ),
+                      ),
+                    )
+                    .toList(),
+              ),
+            ),
+          ),
+        ],
+
+        const SizedBox(height: 14),
+        Text(
+          'Informational only. Consult your doctor for medical advice.',
+          style: GoogleFonts.inter(fontSize: 11.5, color: AppColors.textMedium),
+        ),
+        const SizedBox(height: 16),
+        SyncoPillButton(
+          label: 'Scan Another Meal',
+          onPressed: () => Navigator.pop(context),
+        ),
+      ],
+    );
+  }
+}
+
+class _StaggeredFadeSlide extends StatelessWidget {
+  final int delayMs;
+  final Widget child;
+
+  const _StaggeredFadeSlide({required this.delayMs, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: 260 + delayMs),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) {
+        return Opacity(
+          opacity: value,
+          child: Transform.translate(
+            offset: Offset(0, (1 - value) * 10),
+            child: child,
+          ),
+        );
+      },
+      child: child,
     );
   }
 }

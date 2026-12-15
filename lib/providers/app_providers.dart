@@ -14,9 +14,14 @@ import '../features/doctor/models/doctor.dart';
 import '../features/doctor/models/appointment.dart';
 import '../features/doctor/models/doctor_review.dart';
 import '../features/doctor/services/doctor_service.dart';
+import '../features/kyra/data/fixed_wellness_plans.dart';
+import '../features/kyra/models/food_analysis_result.dart';
 import '../features/kyra/models/lab_report_models.dart';
 import '../features/kyra/services/kyra_api_service.dart';
 import '../features/kyra/services/lab_report_repository.dart';
+import '../features/health/providers/health_data_provider.dart';
+import '../features/pink_corner/data/report_learn_plan_content.dart';
+import '../features/wellness/women_exercise_model.dart';
 import '../features/onboarding/providers/onboarding_provider.dart';
 import '../models/user_profile.dart';
 import '../models/health_metrics.dart';
@@ -1200,11 +1205,12 @@ class KyraNotifier extends StateNotifier<List<KyraMessage>> {
         id: 'k_welcome',
         sender: KyraSender.kyra,
         text:
-            'Hi! I am Kyra. Upload and confirm a lab report so I can help explain your confirmed test values and the plan shown to you.',
+            'Hi! I am Kyra, your women\'s health assistant. Ask me anything about your cycle, symptoms, nutrition, or lab reports. Upload a lab report anytime for personalized insights.',
         timestamp: DateTime.now(),
         actionButtons: const [
-          'Explain my report summary',
-          'Explain my current plan',
+          'Is my report normal?',
+          'What should I eat today?',
+          'Create my plan',
         ],
       );
 
@@ -1237,6 +1243,269 @@ class KyraNotifier extends StateNotifier<List<KyraMessage>> {
     return ageRange.toLowerCase().contains('under 18');
   }
 
+  Map<String, dynamic> _buildContextData() {
+    final now = DateTime.now();
+    final sevenDaysAgo = now.subtract(const Duration(days: 7));
+    final insights = ref.read(cycleInsightsProvider);
+    final periodRecords = ref.read(periodLogsProvider).records;
+    final cycle = ref.read(cycleDataProvider);
+    final metrics = ref.read(healthMetricsProvider);
+    final health = ref.read(healthDataProvider);
+    final profile = ref.read(authNotifierProvider).userProfile;
+    final reports =
+        ref.read(confirmedReportsProvider).valueOrNull ?? const <ConfirmedLabReport>[];
+    final latestReport = reports.isNotEmpty ? reports.first : null;
+
+    String fmtDate(DateTime? d) =>
+        d == null ? 'Not enough data' : d.toIso8601String().split('T').first;
+
+    bool isToday(DateTime d) =>
+        d.year == now.year && d.month == now.month && d.day == now.day;
+    bool inLast7Days(DateTime d) => !d.isBefore(sevenDaysAgo);
+
+    final todaySleep = health.sleep.where((e) => isToday(e.date)).toList();
+    final weekSleep = health.sleep.where((e) => inLast7Days(e.date)).toList();
+    final todayWater = health.water.where((e) => isToday(e.date)).toList();
+    final weekWater = health.water.where((e) => inLast7Days(e.date)).toList();
+    final todaySteps = health.steps.where((e) => isToday(e.date)).toList();
+    final weekSteps = health.steps.where((e) => inLast7Days(e.date)).toList();
+    final todayWellness = health.wellness.where((e) => isToday(e.date)).toList();
+    final weekWellness = health.wellness.where((e) => inLast7Days(e.date)).toList();
+    final todayFood = health.food.where((e) => isToday(e.date)).toList();
+    final todayCravings = health.sugarCravings.where((e) => isToday(e.date)).toList();
+    final latestWeight = health.weight.isNotEmpty ? health.weight.first : null;
+
+    double avg(Iterable<num> vals) =>
+        vals.isEmpty ? 0 : vals.reduce((a, b) => a + b) / vals.length;
+
+    final hasEnoughCycleData = periodRecords.isNotEmpty;
+    final nextPeriodDate = hasEnoughCycleData
+        ? now.add(Duration(days: cycle.daysUntilNextPeriod))
+        : null;
+
+    ResolvedWellnessPlan? activePlan;
+    if (latestReport != null) {
+      activePlan = FixedWellnessPlans.resolve(
+        isUnder18: _isUserUnder18(),
+        safety: latestReport.safetyAnswers,
+        hasVeryAbnormal: latestReport.hasVeryAbnormal,
+      );
+    }
+
+    return <String, dynamic>{
+      'cycle': {
+        'hasEnoughData': hasEnoughCycleData,
+        'loggedPeriodCount': periodRecords.length,
+        'lastPeriodDate': fmtDate(insights.lastPeriodStartDate),
+        'averageCycleLengthDays': insights.averageCycleLength,
+        'currentPhase': cycle.currentPhase.displayName,
+        'currentDayOfCycle': cycle.currentDayOfCycle,
+        'daysUntilNextPeriod':
+            hasEnoughCycleData ? cycle.daysUntilNextPeriod : null,
+        'predictedNextPeriodDate': fmtDate(nextPeriodDate),
+        'fertileWindowStart': fmtDate(insights.fertileWindowStart),
+        'fertileWindowEnd': fmtDate(insights.fertileWindowEnd),
+        'ovulationDay': fmtDate(insights.estimatedOvulation),
+      },
+      'healthScore': metrics.calculatedScore,
+      if (profile != null) 'pcosStatus': profile.diagnosisStatus.name,
+      if (activePlan != null)
+        'activePlan': {
+          'consultDoctorFlag': activePlan.showConsultDoctorPopup ||
+              activePlan.showPregnancyDoctorPopupOnly,
+          'dietType': latestReport?.safetyAnswers.dietAdvised,
+          'exerciseType': latestReport?.safetyAnswers.exerciseAdvised,
+        },
+      'todayTrackers': {
+        'sleepHours': todaySleep.isNotEmpty
+            ? (todaySleep.first.durationMinutes / 60.0).toStringAsFixed(1)
+            : null,
+        'waterTotal': todayWater.isNotEmpty
+            ? '${todayWater.fold<double>(0, (s, e) => s + e.quantity).toStringAsFixed(1)} ${todayWater.first.unit}'
+            : null,
+        'steps': todaySteps.isNotEmpty
+            ? todaySteps.fold<int>(0, (s, e) => s + e.count)
+            : null,
+        'sugarCraving': todayCravings.isNotEmpty
+            ? '${todayCravings.first.craving} (${todayCravings.first.level})'
+            : null,
+        'stressLevel': todayWellness.isNotEmpty
+            ? todayWellness.first.stressLevel
+            : null,
+        'energyLevel': todayWellness.isNotEmpty
+            ? todayWellness.first.energyLevel
+            : null,
+        'mood': todayWellness.isNotEmpty ? todayWellness.first.mood : null,
+        'mealsToday': todayFood.map((f) => '${f.mealType}: ${f.description}').toList(),
+        'latestWeight': latestWeight != null
+            ? '${latestWeight.weight} ${latestWeight.unit}'
+            : null,
+      },
+      'sevenDayAverages': {
+        'avgSleepHours': weekSleep.isNotEmpty
+            ? (avg(weekSleep.map((e) => e.durationMinutes)) / 60.0)
+                .toStringAsFixed(1)
+            : null,
+        'avgWaterPerEntry': weekWater.isNotEmpty
+            ? avg(weekWater.map((e) => e.quantity)).toStringAsFixed(1)
+            : null,
+        'avgSteps': weekSteps.isNotEmpty
+            ? avg(weekSteps.map((e) => e.count)).round()
+            : null,
+        'avgStress': weekWellness.isNotEmpty
+            ? avg(weekWellness.map((e) => e.stressLevel)).toStringAsFixed(1)
+            : null,
+        'avgEnergy': weekWellness.isNotEmpty
+            ? avg(weekWellness.map((e) => e.energyLevel)).toStringAsFixed(1)
+            : null,
+      },
+      if (cycle.symptomLogs.isNotEmpty)
+        'recentSymptomLogs': cycle.symptomLogs
+            .take(3)
+            .map((l) => {
+                  'date': l.date.toIso8601String().split('T').first,
+                  'mood': l.mood,
+                  'symptoms': l.symptoms,
+                })
+            .toList(),
+    };
+  }
+
+  List<Map<String, dynamic>> _buildConversationHistory(
+    List<KyraMessage> previousMessages,
+  ) {
+    final filtered = previousMessages
+        .where((m) =>
+            m.id != 'k_welcome' &&
+            !m.id.startsWith('k_cfg_') &&
+            !m.id.startsWith('k_api_') &&
+            !m.id.startsWith('k_error_') &&
+            m.text.trim().isNotEmpty)
+        .toList();
+    final recent = filtered.length > 10
+        ? filtered.sublist(filtered.length - 10)
+        : filtered;
+    return recent
+        .map((m) => <String, dynamic>{
+              'role': m.sender == KyraSender.user ? 'user' : 'model',
+              'parts': [
+                {'text': sanitizeAiText(m.text)},
+              ],
+            })
+        .toList();
+  }
+
+  Future<KyraMessage?> _tryHandleLocalIntent(
+    String userText,
+    List<ConfirmedLabReport> reports,
+  ) async {
+    final intent = KyraApiService.classifyIntent(userText);
+    if (intent == KyraIntent.exercise) {
+      final cycle = ref.read(cycleDataProvider);
+      final phaseKey = cycle.currentPhase.name.toLowerCase();
+      final profile = ref.read(authNotifierProvider).userProfile;
+      final hasPcos = profile?.diagnosisStatus == PcosDiagnosisStatus.diagnosed ||
+          reports.any((r) => r.items.any((t) =>
+              t.testName.toLowerCase().contains('testosterone') ||
+              t.testName.toLowerCase().contains('tsh')));
+
+      final catalog = await WomenExerciseRepository().loadCatalog();
+      final phaseMatches = catalog.exercises
+          .where((e) =>
+              e.cyclePhases.map((p) => p.toLowerCase()).contains(phaseKey))
+          .toList();
+      final pool = phaseMatches.isNotEmpty ? phaseMatches : catalog.exercises;
+
+      final prioritized = <WomenExercise>[
+        if (hasPcos)
+          ...pool.where((e) =>
+              e.category == WomenExerciseCategory.pcos ||
+              e.category == WomenExerciseCategory.stressRelief),
+        ...pool,
+      ];
+      final picked = <WomenExercise>[];
+      final seenIds = <String>{};
+      for (final ex in prioritized) {
+        if (seenIds.add(ex.id)) {
+          picked.add(ex);
+          if (picked.length == 3) break;
+        }
+      }
+
+      return KyraMessage(
+        id: 'k_ex_${DateTime.now().millisecondsSinceEpoch}',
+        sender: KyraSender.kyra,
+        text:
+            'Here are ${cycle.currentPhase.displayName.toLowerCase()} phase exercises tailored to your current cycle and wellness profile:',
+        timestamp: DateTime.now(),
+        exercises: picked,
+      );
+    }
+
+    if (intent == KyraIntent.diet) {
+      final isUnder18 = _isUserUnder18();
+      final latest = reports.isNotEmpty ? reports.first : null;
+      if (latest == null) {
+        return KyraMessage(
+          id: 'k_diet_${DateTime.now().millisecondsSinceEpoch}',
+          sender: KyraSender.kyra,
+          text:
+              'You have not uploaded a lab report yet. For general hormone-friendly meals, focus on protein + fiber at each meal (like dal-chawal with curd, paneer or sprouts salad, and nuts). Upload a lab report anytime to unlock your personalized weekly meal plan.',
+          timestamp: DateTime.now(),
+        );
+      }
+
+      final plan = ReportLearnPlanContent.build(
+        report: latest,
+        isUnder18: isUnder18,
+      );
+
+      if (plan.dietHoldReason != null) {
+        return KyraMessage(
+          id: 'k_diet_${DateTime.now().millisecondsSinceEpoch}',
+          sender: KyraSender.kyra,
+          text:
+              'Your diet plan is currently on hold for safety. Please review the note below with your doctor.',
+          timestamp: DateTime.now(),
+          mealPlanHoldReason: plan.dietHoldReason,
+          showReportPlanButton: true,
+        );
+      }
+
+      const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      final todayShort = weekdays[DateTime.now().weekday - 1];
+      final todayMeals = plan.weeklyMeals.firstWhere(
+        (m) => m.day.toLowerCase().startsWith(todayShort.toLowerCase()),
+        orElse: () => plan.weeklyMeals.first,
+      );
+
+      final tips = <String>[];
+      if (plan.lowNutrientHighlights.isNotEmpty) {
+        final h = plan.lowNutrientHighlights.first;
+        tips.add('Low ${h.nutrientName}: ${h.foods} can help support levels.');
+      }
+      if (plan.abnormalHormones.isNotEmpty) {
+        tips.add(
+          'Hormone note (${plan.abnormalHormones.join(', ')}): keep meals steady and consult your doctor for clinical guidance.',
+        );
+      }
+      if (tips.isEmpty) {
+        tips.add('Here is today\'s balanced meal plan from your Report Plan.');
+      }
+
+      return KyraMessage(
+        id: 'k_diet_${DateTime.now().millisecondsSinceEpoch}',
+        sender: KyraSender.kyra,
+        text: tips.join(' '),
+        timestamp: DateTime.now(),
+        todayMealPlan: todayMeals,
+        showReportPlanButton: true,
+      );
+    }
+
+    return null;
+  }
+
   Future<void> sendMessage(String userText) async {
     if (ref.read(kyraIsGeneratingProvider)) return;
 
@@ -1244,6 +1513,8 @@ class KyraNotifier extends StateNotifier<List<KyraMessage>> {
 
     final uid = ref.read(authNotifierProvider).user?.id;
     final repo = ref.read(labReportRepositoryProvider);
+    final history = _buildConversationHistory(state);
+    final contextData = _buildContextData();
 
     final userMsg = KyraMessage(
       id: 'u_${DateTime.now().millisecondsSinceEpoch}',
@@ -1261,6 +1532,18 @@ class KyraNotifier extends StateNotifier<List<KyraMessage>> {
     final reports =
         ref.read(confirmedReportsProvider).valueOrNull ?? const <ConfirmedLabReport>[];
 
+    final localReply = await _tryHandleLocalIntent(userText, reports);
+    if (localReply != null) {
+      if (mounted) {
+        state = [...state, localReply];
+        ref.read(kyraIsGeneratingProvider.notifier).state = false;
+        if (uid != null && uid.isNotEmpty) {
+          unawaited(repo.saveChatMessage(localReply, uid));
+        }
+      }
+      return;
+    }
+
     final replyId = 'k_${DateTime.now().millisecondsSinceEpoch}';
     final buffer = StringBuffer();
     var addedReplyBubble = false;
@@ -1268,12 +1551,13 @@ class KyraNotifier extends StateNotifier<List<KyraMessage>> {
     try {
       await for (final chunk in apiService.streamMessage(
         userText,
-        const {},
+        contextData,
         confirmedReports: reports,
+        history: history,
         isUnder18: _isUserUnder18(),
       )) {
         buffer.write(chunk);
-        final currentText = buffer.toString();
+        final currentText = sanitizeAiText(buffer.toString());
         if (!mounted) return;
         final updatedMsg = KyraMessage(
           id: replyId,
@@ -1299,7 +1583,7 @@ class KyraNotifier extends StateNotifier<List<KyraMessage>> {
             KyraMessage(
               id: replyId,
               sender: KyraSender.kyra,
-              text: buffer.toString(),
+              text: sanitizeAiText(buffer.toString()),
               timestamp: DateTime.now(),
             ),
             uid,

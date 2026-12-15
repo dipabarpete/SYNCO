@@ -12,6 +12,10 @@ import '../../core/theme/app_colors.dart';
 import '../../core/widgets/synco_ui.dart';
 import '../../models/kyra_message.dart';
 import '../../providers/app_providers.dart';
+import '../pink_corner/report_learn_plan_screen.dart';
+import '../wellness/women_exercise_detail_screen.dart';
+import 'models/food_analysis_result.dart';
+import 'widgets/ai_response_widgets.dart';
 
 /// Opens Kyra AI from the top, growing out of the flower button while the
 /// flower rotates, sliding down to ~58% screen height with a bottom drag handle.
@@ -419,25 +423,25 @@ class _KyraAiScreenState extends ConsumerState<KyraAiScreen>
       value: SystemUiOverlayStyle.dark.copyWith(
         statusBarColor: Colors.transparent,
       ),
-      child: Scaffold(
-        resizeToAvoidBottomInset: !widget.isBottomSheet,
-        backgroundColor: AppColors.creamWhite,
-        body: SyncoFloralBackground(
-          showFlowers: false,
-          child: SafeArea(
+      child: SyncoFloralBackground(
+        showFlowers: false,
+        child: Scaffold(
+          resizeToAvoidBottomInset: !widget.isBottomSheet,
+          backgroundColor: Colors.transparent,
+          body: SafeArea(
             top: !widget.isBottomSheet,
             bottom: false,
             child: Column(
               children: [
-                // 1. Clean Single-Row Header (64 px under SafeArea)
+                // 1. Clean Transparent Single-Row Header (64 px under SafeArea)
                 Container(
                   height: 64,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   decoration: BoxDecoration(
-                    color: AppColors.creamWhite.withValues(alpha: 0.94),
+                    color: Colors.transparent,
                     border: Border(
                       bottom: BorderSide(
-                        color: AppColors.borderGrey.withValues(alpha: 0.7),
+                        color: AppColors.borderGrey.withValues(alpha: 0.55),
                       ),
                     ),
                   ),
@@ -544,7 +548,7 @@ class _KyraAiScreenState extends ConsumerState<KyraAiScreen>
                   ),
                 ),
 
-                // 2. Context Strip: Phase (pink) & Health Score (olive)
+                // 2. Context Strip: Phase (pink) & Health Score (white/cream)
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
@@ -565,8 +569,8 @@ class _KyraAiScreenState extends ConsumerState<KyraAiScreen>
                         _ContextPastelChip(
                           icon: Icons.favorite_border_rounded,
                           label: 'Score ${health.calculatedScore}/100',
-                          bgColor: AppColors.paleGreenCard,
-                          iconColor: AppColors.accentOlive,
+                          bgColor: AppColors.pureWhite,
+                          iconColor: AppColors.accentPink,
                         ),
                       ],
                     ),
@@ -581,7 +585,7 @@ class _KyraAiScreenState extends ConsumerState<KyraAiScreen>
                           controller: _scrollController,
                           keyboardDismissBehavior:
                               ScrollViewKeyboardDismissBehavior.onDrag,
-                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
                           itemCount: messages.length + (isGenerating ? 1 : 0),
                           itemBuilder: (ctx, i) {
                             if (i < messages.length) {
@@ -626,17 +630,10 @@ class _KyraAiScreenState extends ConsumerState<KyraAiScreen>
                     children: [
                       if (messages.isNotEmpty && !isGenerating) ...[
                         const SizedBox(height: 8),
-                        SizedBox(
-                          height: 40,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            itemCount: _suggestedPrompts.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(width: 8),
-                            itemBuilder: (context, index) =>
-                                _buildPromptChip(_suggestedPrompts[index]),
-                          ),
+                        SuggestionChips(
+                          suggestions: _suggestedPrompts,
+                          enabled: !isGenerating,
+                          onSelected: _sendMessage,
                         ),
                         const SizedBox(height: 8),
                       ] else
@@ -741,7 +738,7 @@ class _KyraAiScreenState extends ConsumerState<KyraAiScreen>
                                         vertical: 5,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: AppColors.paleGreenCard,
+                                        color: AppColors.babyPink,
                                         borderRadius:
                                             BorderRadius.circular(999),
                                         border: Border.all(
@@ -819,10 +816,11 @@ class _KyraAiScreenState extends ConsumerState<KyraAiScreen>
   }
 
   static const List<String> _suggestedPrompts = [
-    'Analyze my lab report',
-    'PCOS diet recommendations',
-    'Why am I tired today?',
-    'Cycle Summary & Insights',
+    'When is my next period?',
+    'What should I eat today?',
+    'Suggest exercises for me',
+    'Is my report normal?',
+    'Cycle summary',
   ];
 
   Widget _buildEmptyState() {
@@ -919,11 +917,13 @@ class _KyraAiScreenState extends ConsumerState<KyraAiScreen>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              color: AppColors.paleGreenCard,
+              color: AppColors.pureWhite,
               borderRadius: BorderRadius.circular(22).copyWith(
                 bottomLeft: const Radius.circular(6),
               ),
-              border: Border.all(color: AppColors.borderGrey),
+              border: Border.all(
+                color: AppColors.borderGrey.withValues(alpha: 0.8),
+              ),
               boxShadow: const [
                 BoxShadow(
                   color: AppColors.shadowColor,
@@ -932,7 +932,7 @@ class _KyraAiScreenState extends ConsumerState<KyraAiScreen>
                 ),
               ],
             ),
-            child: const _KyraTypingIndicator(),
+            child: const TypingIndicator(),
           ),
         ],
       ),
@@ -968,228 +968,162 @@ class _KyraAiScreenState extends ConsumerState<KyraAiScreen>
     }
     final displayText = isError
         ? 'I am having a little trouble connecting right now. Please try again in a moment.'
-        : msg.text;
+        : sanitizeAiText(msg.text);
 
-    return Container(
-      margin: EdgeInsets.only(bottom: bottomSpacing),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment:
-            isKyra ? MainAxisAlignment.start : MainAxisAlignment.end,
+    return ChatBubble(
+      isUser: !isKyra,
+      text: displayText,
+      avatar: isKyra ? const _KyraFlowerBadge(size: 32) : null,
+      bottomSpacing: bottomSpacing,
+      footer: Column(
+        crossAxisAlignment:
+            isKyra ? CrossAxisAlignment.start : CrossAxisAlignment.end,
         children: [
-          if (isKyra) ...[
-            const _KyraFlowerBadge(size: 32),
-            const SizedBox(width: 8),
-          ],
-          Flexible(
-            child: Column(
-              crossAxisAlignment:
-                  isKyra ? CrossAxisAlignment.start : CrossAxisAlignment.end,
-              children: [
-                Container(
-                  constraints: BoxConstraints(
-                    maxWidth: MediaQuery.sizeOf(context).width * 0.76,
-                  ),
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: isKyra
-                        ? AppColors.paleGreenCard
-                        : AppColors.babyPink,
-                    borderRadius: BorderRadius.circular(22).copyWith(
-                      bottomLeft: isKyra
-                          ? const Radius.circular(6)
-                          : const Radius.circular(22),
-                      bottomRight: !isKyra
-                          ? const Radius.circular(6)
-                          : const Radius.circular(22),
-                    ),
-                    border: Border.all(
-                      color: isKyra
-                          ? AppColors.borderGrey
-                          : AppColors.blushPinkLight,
-                    ),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: AppColors.shadowColor,
-                        blurRadius: 8,
-                        offset: Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                  child: isKyra
-                      ? _KyraRichText(text: displayText)
-                      : Text(
-                          displayText,
-                          style: GoogleFonts.inter(
-                            fontSize: 13.5,
-                            color: AppColors.textDark,
-                            height: 1.55,
-                          ).copyWith(
-                            fontFamilyFallback: const [
-                              'Noto Sans Devanagari',
-                              'sans-serif',
-                            ],
-                          ),
-                        ),
+          if (isError &&
+              retryUserText != null &&
+              retryUserText.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            GestureDetector(
+              onTap: isGenerating ? null : () => _sendMessage(retryUserText),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
                 ),
-
-                // Friendly retry button for error states
-                if (isError &&
-                    retryUserText != null &&
-                    retryUserText.trim().isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  GestureDetector(
-                    onTap: isGenerating
-                        ? null
-                        : () => _sendMessage(retryUserText),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
+                decoration: BoxDecoration(
+                  color: AppColors.pureWhite,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: AppColors.accentPink.withValues(alpha: 0.6),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.refresh_rounded,
+                      size: 14,
+                      color: AppColors.accentPink,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      'Retry',
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.darkGreen,
                       ),
-                      decoration: BoxDecoration(
-                        color: AppColors.pureWhite,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: AppColors.accentPink.withValues(alpha: 0.6),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          if (msg.labReportInsight != null) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.pureWhite,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: AppColors.borderGrey),
+              ),
+              child: Text(
+                sanitizeAiText(msg.labReportInsight!),
+                style: GoogleFonts.inter(
+                  fontSize: 12,
+                  color: AppColors.textDark,
+                  height: 1.4,
+                ),
+              ),
+            ),
+          ],
+          if (msg.foodRecommendation != null) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF4E8),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: AppColors.accentOrange.withValues(alpha: 0.3),
+                ),
+              ),
+              child: Text(
+                sanitizeAiText(msg.foodRecommendation!),
+                style: GoogleFonts.inter(
+                  fontSize: 12,
+                  color: AppColors.textDark,
+                  height: 1.4,
+                ),
+              ),
+            ),
+          ],
+          if (msg.exercises != null && msg.exercises!.isNotEmpty)
+            ...msg.exercises!.map(
+              (ex) => ExerciseChatCard(
+                exercise: ex,
+                onStart: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => WomenExerciseDetailScreen(
+                        exercise: ex,
+                        heroTag: 'kyra_ex_${ex.id}',
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          if (msg.todayMealPlan != null ||
+              msg.mealPlanHoldReason != null ||
+              msg.showReportPlanButton)
+            MealChatCard(
+              mealPlan: msg.todayMealPlan,
+              holdReason: msg.mealPlanHoldReason,
+              showFullPlanButton: msg.showReportPlanButton,
+              onOpenFullPlan: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const ReportLearnPlanScreen(),
+                  ),
+                );
+              },
+            ),
+          if (msg.actionButtons != null) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: msg.actionButtons!
+                  .map(
+                    (btnText) => GestureDetector(
+                      onTap: isGenerating ? null : () => _sendMessage(btnText),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.pureWhite,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: AppColors.borderGrey),
+                        ),
+                        child: Text(
+                          btnText,
+                          style: GoogleFonts.inter(
+                            fontSize: 11.5,
+                            color: AppColors.darkGreen,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.refresh_rounded,
-                            size: 14,
-                            color: AppColors.accentPink,
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            'Try again',
-                            style: GoogleFonts.inter(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.darkGreen,
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
-                  ),
-                ],
-
-                // Optional Lab Report Analysis Card
-                if (msg.labReportInsight != null) ...[
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.pureWhite,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: AppColors.borderGrey),
-                    ),
-                    child: Text(
-                      msg.labReportInsight!,
-                      style: GoogleFonts.inter(
-                        fontSize: 12,
-                        color: AppColors.textDark,
-                        height: 1.4,
-                      ),
-                    ),
-                  ),
-                ],
-
-                // Optional Food Suggestion Card
-                if (msg.foodRecommendation != null) ...[
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF4E8),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: AppColors.accentOrange.withValues(alpha: 0.3),
-                      ),
-                    ),
-                    child: Text(
-                      msg.foodRecommendation!,
-                      style: GoogleFonts.inter(
-                        fontSize: 12,
-                        color: AppColors.textDark,
-                        height: 1.4,
-                      ),
-                    ),
-                  ),
-                ],
-
-                // Action Prompt Buttons
-                if (msg.actionButtons != null) ...[
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: msg.actionButtons!
-                        .map(
-                          (btnText) => GestureDetector(
-                            onTap: isGenerating
-                                ? null
-                                : () => _sendMessage(btnText),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 11,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.pureWhite,
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(color: AppColors.borderGrey),
-                              ),
-                              child: Text(
-                                btnText,
-                                style: GoogleFonts.inter(
-                                  fontSize: 11.5,
-                                  color: AppColors.darkGreen,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ),
-                        )
-                        .toList(),
-                  ),
-                ],
-              ],
+                  )
+                  .toList(),
             ),
-          ),
+          ],
         ],
-      ),
-    );
-  }
-
-  Widget _buildPromptChip(String text) {
-    final isGenerating = ref.watch(kyraIsGeneratingProvider);
-    return GestureDetector(
-      onTap: isGenerating ? null : () => _sendMessage(text),
-      child: Container(
-        height: 40,
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(
-          color: AppColors.pureWhite.withValues(alpha: 0.94),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: AppColors.borderGrey.withValues(alpha: 0.7),
-          ),
-        ),
-        child: Text(
-          text,
-          maxLines: 1,
-          softWrap: false,
-          style: GoogleFonts.inter(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: AppColors.textDark,
-          ),
-        ),
       ),
     );
   }
