@@ -11,20 +11,28 @@
  *   node scripts/seed_doctor_hospital.mjs --cleanup
  */
 
-import admin from 'firebase-admin';
+import fs from 'node:fs';
+import { initializeApp, applicationDefault } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 
-if (!process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+const credPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+if (!credPath) {
   console.error('Error: GOOGLE_APPLICATION_CREDENTIALS env var is not set.');
   process.exit(1);
 }
+if (!fs.existsSync(credPath)) {
+  console.error(`Error: Service account file not found at: ${credPath}`);
+  console.error('Download it from Firebase Console -> Project Settings -> Service Accounts -> Generate new private key.');
+  process.exit(1);
+}
 
-admin.initializeApp({
-  credential: admin.credential.applicationDefault(),
+initializeApp({
+  credential: applicationDefault(),
 });
 
-const auth = admin.auth();
-const db = admin.firestore();
-const { FieldValue } = admin.firestore;
+const auth = getAuth();
+const db = getFirestore();
 
 const DOCTOR_SEED = {
   email: 'Draskanksha@gmail.com',

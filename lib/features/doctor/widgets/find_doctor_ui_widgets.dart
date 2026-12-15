@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shimmer/shimmer.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../models/appointment.dart';
 import '../models/doctor.dart';
 
 /// Lightweight hospital model reading from `hospitals/{uid}`.
@@ -11,7 +12,10 @@ class HospitalDirectoryItem {
   final String name;
   final String city;
   final String address;
+  final String phone;
   final List<String> specialties;
+  final List<String> facilities;
+  final List<String> doctorIds;
   final double rating;
   final String timings;
   final double? distanceKm;
@@ -21,7 +25,10 @@ class HospitalDirectoryItem {
     required this.name,
     required this.city,
     required this.address,
+    this.phone = '',
     required this.specialties,
+    this.facilities = const [],
+    this.doctorIds = const [],
     required this.rating,
     required this.timings,
     this.distanceKm,
@@ -31,12 +38,21 @@ class HospitalDirectoryItem {
     final specs = data['specialties'] is List
         ? (data['specialties'] as List).map((e) => e.toString()).toList()
         : const <String>[];
+    final facs = data['facilities'] is List
+        ? (data['facilities'] as List).map((e) => e.toString()).toList()
+        : const <String>[];
+    final docIds = data['doctorIds'] is List
+        ? (data['doctorIds'] as List).map((e) => e.toString()).toList()
+        : const <String>[];
     return HospitalDirectoryItem(
       id: id,
       name: (data['name'] ?? '').toString(),
       city: (data['city'] ?? 'Indore').toString(),
       address: (data['address'] ?? '').toString(),
+      phone: (data['phone'] ?? '').toString(),
       specialties: specs,
+      facilities: facs,
+      doctorIds: docIds,
       rating: (data['rating'] is num) ? (data['rating'] as num).toDouble() : 4.5,
       timings: (data['timings'] ?? '').toString(),
       distanceKm: (data['distanceKm'] is num)
@@ -520,7 +536,12 @@ class _FindDoctorCardState extends State<FindDoctorCard> {
     final qualText = doc.qualifications.isNotEmpty
         ? doc.qualifications.join(', ')
         : 'MD';
-    final isOnline = doc.mode == ConsultationMode.online;
+    final supportsOnline = doc.mode == ConsultationMode.online ||
+        doc.availability.toLowerCase().contains('online') ||
+        doc.availabilitySlots.any(
+          (s) => s['mode'] == 'online' || s['mode'] == 'both',
+        );
+    final supportsClinic = doc.isOfflineConsultant;
 
     return GestureDetector(
       onTapDown: (_) => setState(() => _pressed = true),
@@ -552,23 +573,26 @@ class _FindDoctorCardState extends State<FindDoctorCard> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  CircleAvatar(
-                    radius: 26,
-                    backgroundColor: AppColors.babyPink,
-                    backgroundImage:
-                        (doc.photoUrl != null && doc.photoUrl!.isNotEmpty)
-                            ? NetworkImage(doc.photoUrl!)
-                            : null,
-                    child: (doc.photoUrl == null || doc.photoUrl!.isEmpty)
-                        ? Text(
-                            doc.initials,
-                            style: GoogleFonts.playfairDisplay(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.darkGreen,
-                            ),
-                          )
-                        : null,
+                  Hero(
+                    tag: 'doctor_avatar_${doc.id}',
+                    child: CircleAvatar(
+                      radius: 26,
+                      backgroundColor: AppColors.babyPink,
+                      backgroundImage:
+                          (doc.photoUrl != null && doc.photoUrl!.isNotEmpty)
+                              ? NetworkImage(doc.photoUrl!)
+                              : null,
+                      child: (doc.photoUrl == null || doc.photoUrl!.isEmpty)
+                          ? Text(
+                              doc.initials,
+                              style: GoogleFonts.playfairDisplay(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.darkGreen,
+                              ),
+                            )
+                          : null,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -644,10 +668,16 @@ class _FindDoctorCardState extends State<FindDoctorCard> {
                         : 'New',
                     bgColor: const Color(0xFFFFF4E8),
                   ),
-                  _SmallMetaChip(
-                    label: isOnline ? 'Online' : 'Clinic',
-                    bgColor: AppColors.babyPink,
-                  ),
+                  if (supportsOnline)
+                    const _SmallMetaChip(
+                      label: 'Online',
+                      bgColor: AppColors.babyPink,
+                    ),
+                  if (supportsClinic)
+                    const _SmallMetaChip(
+                      label: 'Clinic',
+                      bgColor: Color(0xFFF3ECFC),
+                    ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -655,7 +685,7 @@ class _FindDoctorCardState extends State<FindDoctorCard> {
                 children: [
                   Expanded(
                     child: Text(
-                      '₹${doc.consultationFee} · consult',
+                      '₹${doc.consultationFee} / consult',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.inter(
@@ -740,78 +770,125 @@ class _SmallMetaChip extends StatelessWidget {
 }
 
 /// Hospital card in the same soft rounded style.
-class HospitalCard extends StatelessWidget {
+class HospitalCard extends StatefulWidget {
   final HospitalDirectoryItem hospital;
+  final VoidCallback? onTap;
 
-  const HospitalCard({super.key, required this.hospital});
+  const HospitalCard({super.key, required this.hospital, this.onTap});
+
+  @override
+  State<HospitalCard> createState() => _HospitalCardState();
+}
+
+class _HospitalCardState extends State<HospitalCard> {
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.pureWhite,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: const [
-          BoxShadow(
-            color: AppColors.shadowColor,
-            blurRadius: 10,
-            offset: Offset(0, 4),
+    final hospital = widget.hospital;
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) => setState(() => _pressed = false),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTap: widget.onTap,
+      child: AnimatedScale(
+        scale: _pressed ? 0.98 : 1.0,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.pureWhite,
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: const [
+              BoxShadow(
+                color: AppColors.shadowColor,
+                blurRadius: 10,
+                offset: Offset(0, 4),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: AppColors.paleGreenCard,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: const Icon(
-              Icons.local_hospital_rounded,
-              size: 24,
-              color: AppColors.darkGreen,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  hospital.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.playfairDisplay(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.darkGreen,
-                  ),
+          child: Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: AppColors.paleGreenCard,
+                  borderRadius: BorderRadius.circular(18),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  hospital.specialties.isNotEmpty
-                      ? '${hospital.city} · ${hospital.specialties.take(2).join(', ')}'
-                      : hospital.city,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    color: AppColors.textMedium,
-                  ),
+                child: const Icon(
+                  Icons.local_hospital_rounded,
+                  size: 26,
+                  color: AppColors.darkGreen,
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      hospital.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.playfairDisplay(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.darkGreen,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      hospital.specialties.isNotEmpty
+                          ? '${hospital.city} · ${hospital.specialties.take(2).join(', ')}'
+                          : hospital.city,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        color: AppColors.textMedium,
+                      ),
+                    ),
+                    if (hospital.timings.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        hospital.timings,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.inter(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.accentPink,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  _SmallMetaChip(
+                    icon: Icons.star_rounded,
+                    iconColor: AppColors.accentOrange,
+                    label: hospital.rating.toStringAsFixed(1),
+                    bgColor: const Color(0xFFFFF4E8),
+                  ),
+                  if (hospital.distanceKm != null) ...[
+                    const SizedBox(height: 6),
+                    _SmallMetaChip(
+                      label: '${hospital.distanceKm!.toStringAsFixed(1)} km',
+                      bgColor: AppColors.babyPink,
+                    ),
+                  ],
+                ],
+              ),
+            ],
           ),
-          if (hospital.distanceKm != null)
-            _SmallMetaChip(
-              label: '${hospital.distanceKm!.toStringAsFixed(1)} km',
-              bgColor: AppColors.babyPink,
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -914,6 +991,429 @@ class DoctorSkeletonCard extends StatelessWidget {
           color: Colors.white,
           borderRadius: BorderRadius.circular(24),
         ),
+      ),
+    );
+  }
+}
+
+/// Top-level 3-tab segmented control: Doctors | Hospitals | Bookings.
+class ConsultTopTabs extends StatelessWidget {
+  final int selectedIndex;
+  final int upcomingCount;
+  final ValueChanged<int> onChanged;
+
+  const ConsultTopTabs({
+    super.key,
+    required this.selectedIndex,
+    required this.upcomingCount,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final alignment = selectedIndex == 0
+        ? Alignment.centerLeft
+        : (selectedIndex == 1 ? Alignment.center : Alignment.centerRight);
+
+    return Container(
+      height: 46,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppColors.pureWhite,
+        borderRadius: BorderRadius.circular(999),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.shadowColor,
+            blurRadius: 8,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final segWidth = constraints.maxWidth / 3;
+          return Stack(
+            children: [
+              AnimatedAlign(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                alignment: alignment,
+                child: Container(
+                  width: segWidth,
+                  height: double.infinity,
+                  decoration: BoxDecoration(
+                    color: AppColors.accentPink,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  _TabSegment(
+                    icon: Icons.medical_services_rounded,
+                    label: 'Doctors',
+                    selected: selectedIndex == 0,
+                    onTap: () => onChanged(0),
+                  ),
+                  _TabSegment(
+                    icon: Icons.local_hospital_rounded,
+                    label: 'Hospitals',
+                    selected: selectedIndex == 1,
+                    onTap: () => onChanged(1),
+                  ),
+                  _TabSegment(
+                    icon: Icons.calendar_month_rounded,
+                    label: 'Bookings',
+                    badgeCount: upcomingCount,
+                    selected: selectedIndex == 2,
+                    onTap: () => onChanged(2),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _TabSegment extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final int badgeCount;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _TabSegment({
+    required this.icon,
+    required this.label,
+    this.badgeCount = 0,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = selected ? Colors.white : AppColors.textDark;
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 15, color: fg),
+                const SizedBox(width: 5),
+                Text(
+                  label,
+                  style: GoogleFonts.inter(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: fg,
+                  ),
+                ),
+                if (badgeCount > 0) ...[
+                  const SizedBox(width: 5),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selected ? Colors.white : AppColors.accentPink,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '$badgeCount',
+                      style: GoogleFonts.inter(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: selected ? AppColors.accentPink : Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// BookingCard matching the existing Firestore `bookings` schema.
+class BookingCard extends StatelessWidget {
+  final Appointment appointment;
+  final VoidCallback? onJoin;
+  final VoidCallback? onReschedule;
+  final VoidCallback? onCancel;
+  final VoidCallback? onBookAgain;
+  final VoidCallback? onRate;
+
+  const BookingCard({
+    super.key,
+    required this.appointment,
+    this.onJoin,
+    this.onReschedule,
+    this.onCancel,
+    this.onBookAgain,
+    this.onRate,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final a = appointment;
+    final isUpcoming = a.status == AppointmentStatus.requested ||
+        a.status == AppointmentStatus.confirmed;
+    final isCompleted = a.status == AppointmentStatus.completed;
+    final isOnline = a.mode == ConsultationMode.online;
+
+    final (statusLabel, statusBg, statusFg) = switch (a.status) {
+      AppointmentStatus.requested => (
+          'Pending',
+          const Color(0xFFFFF4E8),
+          AppColors.accentOrange,
+        ),
+      AppointmentStatus.confirmed => (
+          'Confirmed',
+          AppColors.paleGreenCard,
+          AppColors.darkGreen,
+        ),
+      AppointmentStatus.completed => (
+          'Completed',
+          AppColors.babyPink,
+          AppColors.accentPink,
+        ),
+      AppointmentStatus.cancelled || AppointmentStatus.declined => (
+          'Cancelled',
+          AppColors.accentCoral.withValues(alpha: 0.12),
+          AppColors.accentCoral,
+        ),
+    };
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.pureWhite,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.shadowColor,
+            blurRadius: 10,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CircleAvatar(
+                radius: 24,
+                backgroundColor: AppColors.babyPink,
+                backgroundImage: (a.doctor.photoUrl != null &&
+                        a.doctor.photoUrl!.isNotEmpty)
+                    ? NetworkImage(a.doctor.photoUrl!)
+                    : null,
+                child: (a.doctor.photoUrl == null ||
+                        a.doctor.photoUrl!.isEmpty)
+                    ? Text(
+                        a.doctor.initials,
+                        style: GoogleFonts.playfairDisplay(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.darkGreen,
+                        ),
+                      )
+                    : null,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      a.doctor.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.playfairDisplay(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      a.doctor.specialization,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.inter(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.darkGreen,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: statusBg,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  statusLabel,
+                  style: GoogleFonts.inter(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: statusFg,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              _SmallMetaChip(
+                icon: Icons.calendar_today_rounded,
+                iconColor: AppColors.darkGreen,
+                label: '${a.formattedDateShort} · ${a.slot}',
+                bgColor: AppColors.creamWhite,
+              ),
+              _SmallMetaChip(
+                label: isOnline ? 'Online' : 'Clinic',
+                bgColor: AppColors.babyPink,
+              ),
+            ],
+          ),
+          if (isUpcoming || isCompleted) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (isUpcoming && isOnline && onJoin != null)
+                  ElevatedButton(
+                    onPressed: a.status == AppointmentStatus.confirmed
+                        ? onJoin
+                        : null,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.accentPink,
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor: AppColors.babyPink,
+                      disabledForegroundColor: AppColors.textMedium,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                    child: Text(
+                      a.status == AppointmentStatus.confirmed
+                          ? 'Join'
+                          : 'Awaiting confirm',
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                if (isUpcoming && onReschedule != null)
+                  OutlinedButton(
+                    onPressed: onReschedule,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.darkGreen,
+                      side: BorderSide(
+                        color: AppColors.darkGreen.withValues(alpha: 0.3),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                    child: Text(
+                      'Reschedule',
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                if (isUpcoming && onCancel != null)
+                  TextButton(
+                    onPressed: onCancel,
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.accentCoral,
+                    ),
+                    child: Text(
+                      'Cancel',
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                if (isCompleted && onBookAgain != null)
+                  ElevatedButton(
+                    onPressed: onBookAgain,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.accentPink,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                    child: Text(
+                      'Book again',
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                if (isCompleted && onRate != null)
+                  OutlinedButton(
+                    onPressed: onRate,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.darkGreen,
+                      side: BorderSide(
+                        color: AppColors.darkGreen.withValues(alpha: 0.3),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                    child: Text(
+                      'Rate',
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }

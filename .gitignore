@@ -1,4 +1,5 @@
 # Miscellaneous
+node_modules/
 secrets.json
 *firebase-adminsdk*.json
 service-account*.json

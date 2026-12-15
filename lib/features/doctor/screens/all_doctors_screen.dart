@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
 import '../models/doctor.dart';
-import '../widgets/doctor_card.dart';
+import '../widgets/find_doctor_ui_widgets.dart';
 import 'booking_screen.dart';
 import 'doctor_profile_screen.dart';
 
@@ -39,7 +39,7 @@ class AllDoctorsScreen extends StatelessWidget {
             final doctor = doctors[index];
             return Padding(
               padding: const EdgeInsets.only(bottom: 14),
-              child: DoctorCard(
+              child: FindDoctorCard(
                 doctor: doctor,
                 onTap: () {
                   Navigator.push(
@@ -49,7 +49,7 @@ class AllDoctorsScreen extends StatelessWidget {
                     ),
                   );
                 },
-                onBookNow: () {
+                onBook: () {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
