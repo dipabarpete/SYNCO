@@ -2,7 +2,6 @@
   <img src="assets/images/app_logo.png" alt="SYNCO App Logo" width="100" />
   <h1>SYNCO</h1>
   <p><strong>A Flutter and Firebase women's health, cycle tracking, and PCOS wellness companion.</strong></p>
-  <p><strong>Developed by DIPA BARPETE</strong></p>
 
   <p>
     <img src="https://img.shields.io/badge/Flutter-3.x-02569B?style=flat-square&logo=flutter&logoColor=white" alt="Flutter" />
@@ -10,7 +9,6 @@
     <img src="https://img.shields.io/badge/Firebase-Auth%20%7C%20Firestore%20%7C%20Storage-FFCA28?style=flat-square&logo=firebase&logoColor=black" alt="Firebase" />
     <img src="https://img.shields.io/badge/State-Riverpod-00A8E8?style=flat-square" alt="Riverpod" />
     <img src="https://img.shields.io/badge/AI-Gemini%203.5%20Flash%20Lite-4285F4?style=flat-square" alt="Gemini API" />
-    <img src="https://img.shields.io/badge/Developer-DIPA%20BARPETE-F780AC?style=flat-square" alt="Developer DIPA BARPETE" />
   </p>
 </div>
 
@@ -28,7 +26,6 @@
 - [Firestore Collections](#firestore-collections)
 - [Getting Started](#getting-started)
 - [Security and Privacy](#security-and-privacy)
-- [Developer](#developer)
 
 ---
 
@@ -253,11 +250,3 @@ lib/
 - **Medical Disclaimer**: SYNCO provides informational wellness tracking only and is not a substitute for professional medical diagnosis, contraception, or treatment.
 
 ---
-
-## Developer
-
-> **Developed by DIPA BARPETE**
->
-> Designed and engineered the SYNCO Flutter + Firebase women's health platform, AI integrations, and clinical consultation workflows.
-
-- **License**: Proprietary (`publish_to: 'none'`)
