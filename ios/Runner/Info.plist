@@ -78,5 +78,9 @@
 		<string>SYNCO requires access to your microphone for video consultations and voice notes.</string>
 		<key>NSSpeechRecognitionUsageDescription</key>
 		<string>SYNCO uses speech recognition to convert your Hindi and English voice messages into text for Kyra.</string>
+		<key>NSBluetoothAlwaysUsageDescription</key>
+		<string>SYNCO uses Bluetooth to check availability and connect to your Kyra Watch.</string>
+		<key>NSBluetoothPeripheralUsageDescription</key>
+		<string>SYNCO uses Bluetooth to pair with your Kyra Watch.</string>
 	</dict>
 </plist>

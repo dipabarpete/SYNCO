@@ -809,6 +809,11 @@ class MyAppointmentsScreen extends ConsumerWidget {
           AppColors.confirmedGreen,
           'Completed',
         ),
+      AppointmentStatus.missed => (
+          Colors.red.shade100,
+          Colors.red.shade800,
+          'Missed',
+        ),
     };
 
     return Container(

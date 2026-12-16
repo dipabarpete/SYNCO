@@ -1,0 +1,16 @@
+--- a/firestore.rules
++++ b/firestore.rules
+@@ -208,6 +208,13 @@ service cloud.firestore {
+       allow read: if true;
+       allow write: if true; // Temporarily allow anyone to seed
+     }
++
++    // Kyra hardware watch live telemetry (temporary shared prototype path).
++    // Read-only for signed-in users; app never writes to kyra_watch.
++    match /kyra_watch/{docId} {
++      allow read: if isAuthenticated();
++      allow write: if false;
++    }
+ 
+     // Default deny
+     match /{document=**} {

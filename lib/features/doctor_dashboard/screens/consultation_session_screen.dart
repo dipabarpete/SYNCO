@@ -66,6 +66,106 @@ class _ConsultationSessionScreenState
     super.dispose();
   }
 
+  Future<void> _openShareNoteSheet() async {
+    final controller = TextEditingController(
+      text: widget.appointment.patientNote ?? '',
+    );
+    var saving = false;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.creamWhite,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            18,
+            20,
+            20 + MediaQuery.viewInsetsOf(ctx).bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Note for patient',
+                style: GoogleFonts.playfairDisplay(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.darkGreen,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'This note is visible to the patient. Your private notes stay private.',
+                style: GoogleFonts.inter(
+                  fontSize: 12.5,
+                  color: AppColors.textMedium,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                maxLines: 4,
+                decoration: InputDecoration(
+                  hintText: 'Write a clear visit summary for your patient...',
+                  filled: true,
+                  fillColor: AppColors.pureWhite,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: const BorderSide(color: AppColors.borderGrey),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: ElevatedButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          final note = controller.text.trim();
+                          if (note.isEmpty) return;
+                          setSheetState(() => saving = true);
+                          try {
+                            await ref.read(doctorServiceProvider).sharePatientNote(
+                                  bookingId: widget.appointment.id,
+                                  note: note,
+                                );
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Visit summary shared with patient.'),
+                                ),
+                              );
+                            }
+                          } finally {
+                            if (ctx.mounted) setSheetState(() => saving = false);
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.accentPink,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                  child: Text(saving ? 'Sharing...' : 'Share with patient'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    controller.dispose();
+  }
+
   Future<void> _endConsultation() async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -427,7 +527,16 @@ class _ConsultationSessionScreenState
             ),
           ),
           const SizedBox(width: 12),
-          if (widget.isDoctor)
+          if (widget.isDoctor) ...[
+            IconButton(
+              tooltip: 'Note for patient',
+              onPressed: _openShareNoteSheet,
+              icon: const Icon(
+                Icons.note_add_outlined,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(width: 6),
             Expanded(
               child: ElevatedButton.icon(
                 onPressed: _endConsultation,
@@ -442,8 +551,8 @@ class _ConsultationSessionScreenState
                   ),
                 ),
               ),
-            )
-          else
+            ),
+          ] else
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: () => Navigator.pop(context),

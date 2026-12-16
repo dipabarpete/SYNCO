@@ -4,7 +4,33 @@ import 'doctor.dart';
 ///
 /// Immediately after booking an appointment becomes [AppointmentStatus.requested].
 /// Only after the doctor accepts does it move to [AppointmentStatus.confirmed].
-enum AppointmentStatus { requested, confirmed, declined, cancelled, completed }
+enum AppointmentStatus {
+  requested,
+  confirmed,
+  declined,
+  cancelled,
+  completed,
+  missed,
+}
+
+/// Parses Firestore `Timestamp`, `DateTime`, or ISO-8601 strings (including
+/// microseconds) into a local [DateTime], or `null` when missing/invalid.
+DateTime? parseFlexibleDateTime(dynamic raw) {
+  if (raw == null) return null;
+  if (raw is DateTime) return raw;
+  if (raw is String) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    return DateTime.tryParse(trimmed);
+  }
+  try {
+    final dynamic toDate = (raw as dynamic).toDate();
+    if (toDate is DateTime) return toDate;
+  } catch (_) {
+    // Not a Timestamp-like object.
+  }
+  return null;
+}
 
 class Appointment {
   final String id;
@@ -29,6 +55,23 @@ class Appointment {
   /// `online`/`offline` (the room then derives the kind from [mode]).
   final String consultationType;
 
+  /// Optional Google Meet link added by the doctor for online consultations.
+  final String? meetLink;
+
+  /// Timestamp when the patient accepted first-time Meet consultation consent.
+  final DateTime? consentAcceptedAt;
+
+  /// Patient-facing note explicitly shared by the doctor.
+  final String? patientNote;
+  final DateTime? patientNoteUpdatedAt;
+  final bool patientNoteShared;
+
+  /// Whether a valid scheduled date was parsed from Firestore.
+  final bool hasValidDate;
+
+  /// Optional explicit startAt timestamp/ISO override if stored separately.
+  final DateTime? startAtOverride;
+
   const Appointment({
     required this.id,
     required this.doctor,
@@ -43,6 +86,13 @@ class Appointment {
     this.issue = '',
     this.age,
     this.consultationType = '',
+    this.meetLink,
+    this.consentAcceptedAt,
+    this.patientNote,
+    this.patientNoteUpdatedAt,
+    this.patientNoteShared = false,
+    this.hasValidDate = true,
+    this.startAtOverride,
   });
 
   factory Appointment.fromMap(String id, Map<String, dynamic> data, Doctor doctor) {
@@ -60,28 +110,37 @@ class Appointment {
       case 'completed':
         parsedStatus = AppointmentStatus.completed;
         break;
+      case 'missed':
+        parsedStatus = AppointmentStatus.missed;
+        break;
       case 'requested':
       default:
         parsedStatus = AppointmentStatus.requested;
         break;
     }
 
-    ConsultationMode parsedMode = data['mode'] == 'offline' 
-        ? ConsultationMode.offline 
+    ConsultationMode parsedMode = data['mode'] == 'offline'
+        ? ConsultationMode.offline
         : ConsultationMode.online;
+
+    final startOverride = parseFlexibleDateTime(data['startAt']);
+    final parsedDate = parseFlexibleDateTime(data['date']) ?? startOverride;
+    final parsedCreated = parseFlexibleDateTime(data['createdAt']) ?? DateTime.now();
 
     return Appointment(
       id: id,
       doctor: doctor,
       mode: parsedMode,
-      date: data['date'] != null ? DateTime.tryParse(data['date']) ?? DateTime.now() : DateTime.now(),
-      slot: data['time'] ?? data['slot'] ?? '',
-      fee: data['fee'] ?? doctor.consultationFee,
-      patientName: data['patientName'] ?? 'Unknown Patient',
-      userId: data['userId'] ?? '',
-      createdAt: data['createdAt'] != null 
-          ? (data['createdAt'] as dynamic).toDate() 
-          : DateTime.now(),
+      date: parsedDate ?? DateTime.now(),
+      hasValidDate: parsedDate != null,
+      startAtOverride: startOverride,
+      slot: (data['time'] ?? data['slot'] ?? '').toString(),
+      fee: data['fee'] is num
+          ? (data['fee'] as num).toInt()
+          : doctor.consultationFee,
+      patientName: (data['patientName'] ?? 'Unknown Patient').toString(),
+      userId: (data['userId'] ?? '').toString(),
+      createdAt: parsedCreated,
       status: parsedStatus,
       issue: data['issue']?.toString() ??
           data['reason']?.toString() ??
@@ -90,6 +149,13 @@ class Appointment {
       age: _parseAge(data['age']),
       consultationType:
           data['consultationType']?.toString() ?? data['type']?.toString() ?? '',
+      meetLink: (data['meetLink'] ?? data['meet_link'])?.toString().trim(),
+      consentAcceptedAt: parseFlexibleDateTime(
+        data['consentAcceptedAt'] ?? data['meetConsentAt'],
+      ),
+      patientNote: data['patientNote']?.toString(),
+      patientNoteUpdatedAt: parseFlexibleDateTime(data['patientNoteUpdatedAt']),
+      patientNoteShared: data['patientNoteShared'] == true,
     );
   }
 
@@ -100,7 +166,13 @@ class Appointment {
     return null;
   }
 
-  Appointment copyWith({AppointmentStatus? status}) {
+  Appointment copyWith({
+    AppointmentStatus? status,
+    String? patientNote,
+    DateTime? patientNoteUpdatedAt,
+    bool? patientNoteShared,
+    DateTime? consentAcceptedAt,
+  }) {
     return Appointment(
       id: id,
       doctor: doctor,
@@ -115,6 +187,13 @@ class Appointment {
       issue: issue,
       age: age,
       consultationType: consultationType,
+      meetLink: meetLink,
+      consentAcceptedAt: consentAcceptedAt ?? this.consentAcceptedAt,
+      patientNote: patientNote ?? this.patientNote,
+      patientNoteUpdatedAt: patientNoteUpdatedAt ?? this.patientNoteUpdatedAt,
+      patientNoteShared: patientNoteShared ?? this.patientNoteShared,
+      hasValidDate: hasValidDate,
+      startAtOverride: startAtOverride,
     );
   }
 
@@ -145,21 +224,53 @@ class Appointment {
   String get statusLabel {
     switch (status) {
       case AppointmentStatus.requested:
-        return 'Awaiting Doctor Confirmation';
+        return 'Waiting for the doctor to confirm';
       case AppointmentStatus.confirmed:
-        return 'Confirmed';
+        return 'Appointment confirmed';
       case AppointmentStatus.declined:
         return 'Request Declined';
       case AppointmentStatus.cancelled:
         return 'Cancelled';
       case AppointmentStatus.completed:
         return 'Completed';
+      case AppointmentStatus.missed:
+        return 'Missed';
     }
+  }
+
+  static const _shortWeekdays = [
+    'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun',
+  ];
+
+  /// e.g. "Wed, 16 Dec - 4:00 PM" or "Time to be confirmed".
+  String get formattedScheduleLabel {
+    final start = startDateTime;
+    if (start == null || !hasValidDate) {
+      return 'Time to be confirmed';
+    }
+    final wd = _shortWeekdays[start.weekday - 1];
+    final mon = _shortMonths[start.month - 1];
+    final h12 = start.hour % 12 == 0 ? 12 : start.hour % 12;
+    final min = start.minute.toString().padLeft(2, '0');
+    final amPm = start.hour >= 12 ? 'PM' : 'AM';
+    return '$wd, ${start.day} $mon - $h12:$min $amPm';
+  }
+
+  /// True from 10 minutes before scheduled start until scheduled end.
+  bool canJoinMeetAt(DateTime now) {
+    if (status != AppointmentStatus.confirmed) return false;
+    final start = startDateTime;
+    final end = endDateTime;
+    if (start == null || end == null) return false;
+    final openAt = start.subtract(const Duration(minutes: 10));
+    return !now.isBefore(openAt) && !now.isAfter(end);
   }
 
   /// The exact scheduled start of the consultation, combining [date] with
   /// the [slot] time. `null` when the slot value is not a valid time.
   DateTime? get startDateTime {
+    if (startAtOverride != null) return startAtOverride;
+    if (!hasValidDate) return null;
     return consultationSlotDateTime(date, slot);
   }
 

@@ -65,6 +65,7 @@ dependencies:
   open_filex: ^4.7.0
   lottie: ^3.3.1
   speech_to_text: ^7.5.0
+  flutter_blue_plus: ^2.3.17
 
 dev_dependencies:
   flutter_test:

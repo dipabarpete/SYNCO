@@ -1,0 +1,46 @@
+--- a/firestore.rules
++++ b/firestore.rules
+@@ -94,19 +94,35 @@ service cloud.firestore {
+     }
+ 
+     // Consultation Bookings:
+-    // Users can create and read their own bookings; doctors can read/update
+-    // bookings assigned to them.
++    // Patients can read their own bookings (including patientNote when shared)
++    // and cancel their own upcoming booking, without editing doctor-owned fields.
++    // Doctors can read/update their own bookings including patientNote fields.
+     match /bookings/{bookingId} {
+-      // A patient or assigned doctor can read the booking.
+       allow read: if isAuthenticated() && (
+         request.auth.uid == resource.data.userId ||
+         request.auth.uid == resource.data.doctorId
+       );
+-      // A patient can create a booking for themselves.
+       allow create: if isAuthenticated() &&
+-        request.auth.uid == request.resource.data.userId;
+-      // A patient or doctor can update/delete their own booking.
+-      allow update, delete: if isAuthenticated() && (
+-        request.auth.uid == resource.data.userId ||
++        request.auth.uid == request.resource.data.userId &&
++        request.resource.data.status == 'requested';
++
++      // Doctor can update status, meetLink, and patientNote fields for their own bookings.
++      // Patient can only cancel their own booking and cannot edit doctor-owned fields.
++      allow update: if isAuthenticated() && (
++        request.auth.uid == resource.data.doctorId ||
++        (
++          request.auth.uid == resource.data.userId &&
++          request.resource.data.doctorId == resource.data.doctorId &&
++          request.resource.data.userId == resource.data.userId &&
++          request.resource.data.meetLink == resource.data.meetLink &&
++          request.resource.data.patientNote == resource.data.patientNote &&
++          request.resource.data.patientNoteShared == resource.data.patientNoteShared &&
++          request.resource.data.patientNoteUpdatedAt == resource.data.patientNoteUpdatedAt &&
++          (request.resource.data.status == 'cancelled' || request.resource.data.status == resource.data.status)
++        )
++      );
++
++      allow delete: if isAuthenticated() && (
+         request.auth.uid == resource.data.doctorId
+       );
+     }

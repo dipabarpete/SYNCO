@@ -1,0 +1,21 @@
+--- a/firestore.rules
++++ b/firestore.rules
+@@ -208,6 +208,18 @@ service cloud.firestore {
+       allow read: if true;
+       allow write: if true; // Temporarily allow anyone to seed
+     }
++
++    // Doctor Prescriptions (top-level collection shared with SYNCO Web Doctor Portal).
++    // Patients can only read issued prescriptions that belong to them and
++    // match their own booking; patients cannot create, update, or delete.
++    match /prescriptions/{prescriptionId} {
++      allow read: if isAuthenticated() &&
++        resource.data.patientId == request.auth.uid &&
++        resource.data.status == 'issued' &&
++        (resource.data.bookingId == null ||
++         get(/databases/$(database)/documents/bookings/$(resource.data.bookingId)).data.userId == request.auth.uid);
++      allow create, update, delete: if false;
++    }
+ 
+     // Default deny
+     match /{document=**} {

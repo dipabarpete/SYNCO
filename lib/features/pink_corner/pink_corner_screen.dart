@@ -8,6 +8,7 @@ import 'package:shimmer/shimmer.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/synco_ui.dart';
+import '../learn/widgets/doctor_prescribed_section.dart';
 import '../wellness/women_exercise_screen.dart';
 import 'learn_topic_detail_screen.dart';
 import 'menstrual_health_screen.dart';
@@ -467,11 +468,11 @@ class PinkCornerScreen extends ConsumerWidget {
                         const YourMovementCard(),
                         const SizedBox(height: 16),
 
-                        // 4. Your Report Diet & Exercise Plan Card
+                        // 4. Your Report Diet & Exercise Plan Card (Existing Kyra/Report System)
                         PlanCard(
                           title: 'Your Report Diet & Exercise Plan',
                           subtitle:
-                              'Weekly Indian meal table & gentle movement from your report',
+                              'Based on Your Health Report · Weekly Indian meal table & gentle movement',
                           onTap: () {
                             Navigator.push(
                               context,
@@ -481,6 +482,10 @@ class PinkCornerScreen extends ConsumerWidget {
                             );
                           },
                         ),
+                        const SizedBox(height: 16),
+
+                        // 4b. Separate Doctor Prescribed Plans Section
+                        const DoctorPrescribedSection(),
                         const SizedBox(height: 24),
 
                         // 5. Explore Topics (2-column grid)

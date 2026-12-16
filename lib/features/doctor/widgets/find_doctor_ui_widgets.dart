@@ -1194,6 +1194,11 @@ class BookingCard extends StatelessWidget {
           AppColors.accentCoral.withValues(alpha: 0.12),
           AppColors.accentCoral,
         ),
+      AppointmentStatus.missed => (
+          'Missed',
+          Colors.red.shade100,
+          Colors.red.shade800,
+        ),
     };
 
     return Container(

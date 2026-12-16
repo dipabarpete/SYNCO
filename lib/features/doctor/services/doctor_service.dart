@@ -476,4 +476,26 @@ class DoctorService {
       });
     });
   }
+
+  /// Shares a patient-facing summary note on the appointment.
+  /// Doctor's private consultation notes remain in `consultations/`.
+  Future<void> sharePatientNote({
+    required String bookingId,
+    required String note,
+  }) async {
+    await _db.collection('bookings').doc(bookingId).update({
+      'patientNote': note.trim(),
+      'patientNoteShared': true,
+      'patientNoteUpdatedAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  /// Records the patient's first-time consent timestamp before joining Meet.
+  Future<void> recordMeetConsent(String bookingId) async {
+    await _db.collection('bookings').doc(bookingId).update({
+      'consentAcceptedAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
 }

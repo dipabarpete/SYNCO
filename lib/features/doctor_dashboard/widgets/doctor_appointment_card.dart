@@ -541,6 +541,11 @@ class _StatusChip extends StatelessWidget {
           AppColors.confirmedGreen,
           'Completed',
         ),
+      AppointmentStatus.missed => (
+          Colors.red.shade100,
+          Colors.red.shade800,
+          'Missed',
+        ),
     };
     final showsCheck = status == AppointmentStatus.confirmed ||
         status == AppointmentStatus.completed;

@@ -9,6 +9,7 @@ import '../../models/cycle_data.dart';
 import '../../providers/app_providers.dart';
 import '../auth/providers/auth_provider.dart';
 import '../kyra/lab_report_screen.dart';
+import '../learn/widgets/diet_plan_shared_widgets.dart';
 import '../onboarding/providers/onboarding_provider.dart';
 import '../wellness/wellness_shared_widgets.dart';
 import '../wellness/women_exercise_detail_screen.dart';
@@ -28,6 +29,8 @@ class ReportLearnPlanScreen extends ConsumerStatefulWidget {
 class _ReportLearnPlanScreenState extends ConsumerState<ReportLearnPlanScreen> {
   late final WomenExerciseRepository _exerciseRepository;
   WomenExerciseCatalog? _exerciseCatalog;
+  int _selectedDayIndex = 0;
+  bool _showFullWeek = false;
 
   @override
   void initState() {
@@ -82,48 +85,11 @@ class _ReportLearnPlanScreenState extends ConsumerState<ReportLearnPlanScreen> {
             bottom: false,
             child: Column(
               children: [
-                // Consistent 64 px Header
-                Container(
-                  height: 64,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  decoration: BoxDecoration(
-                    color: AppColors.creamWhite.withValues(alpha: 0.9),
-                    border: Border(
-                      bottom: BorderSide(
-                        color: AppColors.borderGrey.withValues(alpha: 0.6),
-                      ),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        tooltip: 'Back',
-                        constraints: const BoxConstraints(
-                          minWidth: 48,
-                          minHeight: 48,
-                        ),
-                        icon: const Icon(
-                          Icons.arrow_back_ios_new_rounded,
-                          size: 20,
-                          color: AppColors.textDark,
-                        ),
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          'Your Report Plan',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.playfairDisplay(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 21,
-                            color: AppColors.darkGreen,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                DietPlanHeader(
+                  title: 'Your Report Plan',
+                  sourceLabel: 'Based on Your Health Report',
+                  isDoctorSource: false,
+                  onBack: () => Navigator.of(context).pop(),
                 ),
 
                 // Main Content
@@ -183,9 +149,12 @@ class _ReportLearnPlanScreenState extends ConsumerState<ReportLearnPlanScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             if (plan.showSeeDoctorSoon) ...[
-                              const AlertBanner(
+                              const ReportWarningCard(
+                                title: 'See your doctor soon',
                                 message:
-                                    'See your doctor soon — very abnormal values were found in your report.',
+                                    'Very abnormal values were found in your report. Please review these results with your doctor.',
+                                isCritical: true,
+                                icon: Icons.warning_amber_rounded,
                               ),
                               const SizedBox(height: 16),
                             ],
@@ -202,7 +171,7 @@ class _ReportLearnPlanScreenState extends ConsumerState<ReportLearnPlanScreen> {
 
                             // Weekly Diet Table
                             SectionHeader(
-                              title: 'Weekly Diet Table (Mon–Sun)',
+                              title: 'Weekly Diet Plan (Mon–Sun)',
                               subtitle: plan.dietHoldReason == null
                                   ? ReportLearnPlanContent.foodSupportDisclaimer
                                   : null,
@@ -213,8 +182,56 @@ class _ReportLearnPlanScreenState extends ConsumerState<ReportLearnPlanScreen> {
                                 title: 'Consult your doctor',
                                 reason: plan.dietHoldReason!,
                               )
-                            else
-                              ...plan.weeklyMeals.map(_buildMealDayCard),
+                            else if (plan.weeklyMeals.isNotEmpty) ...[
+                              WeeklyDaySelector(
+                                days: plan.weeklyMeals
+                                    .map((m) => m.day)
+                                    .toList(),
+                                selectedIndex: _selectedDayIndex.clamp(
+                                  0,
+                                  plan.weeklyMeals.length - 1,
+                                ),
+                                onSelect: (index) =>
+                                    setState(() => _selectedDayIndex = index),
+                              ),
+                              const SizedBox(height: 14),
+                              _buildSelectedDayMeals(
+                                plan.weeklyMeals[_selectedDayIndex.clamp(
+                                  0,
+                                  plan.weeklyMeals.length - 1,
+                                )],
+                              ),
+                              const SizedBox(height: 6),
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: TextButton.icon(
+                                  onPressed: () => setState(
+                                    () => _showFullWeek = !_showFullWeek,
+                                  ),
+                                  icon: Icon(
+                                    _showFullWeek
+                                        ? Icons.expand_less_rounded
+                                        : Icons.calendar_view_week_rounded,
+                                    size: 18,
+                                    color: AppColors.darkGreen,
+                                  ),
+                                  label: Text(
+                                    _showFullWeek
+                                        ? 'Hide full week'
+                                        : 'View full week (Mon–Sun)',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.darkGreen,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (_showFullWeek) ...[
+                                const SizedBox(height: 8),
+                                ...plan.weeklyMeals.map(_buildMealDayCard),
+                              ],
+                            ],
 
                             const SizedBox(height: 24),
 
@@ -339,42 +356,11 @@ class _ReportLearnPlanScreenState extends ConsumerState<ReportLearnPlanScreen> {
   }
 
   Widget _buildHoldBanner({required String title, required String reason}) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.pureWhite,
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: const [
-          BoxShadow(
-            color: AppColors.shadowColor,
-            blurRadius: 10,
-            offset: Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: GoogleFonts.playfairDisplay(
-              fontSize: 17.5,
-              fontWeight: FontWeight.w700,
-              color: AppColors.accentPink,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            reason,
-            style: GoogleFonts.inter(
-              fontSize: 13.5,
-              color: AppColors.textMedium,
-              height: 1.5,
-            ),
-          ),
-        ],
-      ),
+    return ReportWarningCard(
+      title: title,
+      message: reason,
+      isCritical: true,
+      icon: Icons.health_and_safety_outlined,
     );
   }
 
@@ -458,6 +444,38 @@ class _ReportLearnPlanScreenState extends ConsumerState<ReportLearnPlanScreen> {
           ],
         ],
       ),
+    );
+  }
+
+  Widget _buildSelectedDayMeals(DayMealPlan meal) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        MealSectionCard(
+          title: '${meal.day} · Breakfast',
+          icon: Icons.wb_sunny_outlined,
+          accentColor: AppColors.accentOrange,
+          children: [FoodItemRow(foodName: meal.breakfast)],
+        ),
+        MealSectionCard(
+          title: '${meal.day} · Lunch',
+          icon: Icons.restaurant_outlined,
+          accentColor: AppColors.darkGreen,
+          children: [FoodItemRow(foodName: meal.lunch)],
+        ),
+        MealSectionCard(
+          title: '${meal.day} · Snack',
+          icon: Icons.local_cafe_outlined,
+          accentColor: AppColors.accentPink,
+          children: [FoodItemRow(foodName: meal.snack)],
+        ),
+        MealSectionCard(
+          title: '${meal.day} · Dinner',
+          icon: Icons.nights_stay_outlined,
+          accentColor: AppColors.accentOlive,
+          children: [FoodItemRow(foodName: meal.dinner)],
+        ),
+      ],
     );
   }
 

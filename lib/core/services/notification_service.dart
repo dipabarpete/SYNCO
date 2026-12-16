@@ -414,6 +414,16 @@ class NotificationService {
   /// Set of scheduled reminder keys to ensure idempotency.
   final Set<String> _scheduledReminderKeys = {};
 
+  /// Cancels scheduled 15-min, 30-min, and start reminders for [appointmentId].
+  Future<void> cancelAppointmentReminders(String appointmentId) async {
+    _scheduledReminderKeys.remove('reminder_$appointmentId');
+    await cancelAll([
+      ('${appointmentId}_15').hashCode,
+      ('${appointmentId}_30').hashCode,
+      ('${appointmentId}_start').hashCode,
+    ]);
+  }
+
   /// Schedules 30-minute pre-consultation reminders and at-time notifications
   /// for an accepted appointment.
   Future<void> scheduleAppointmentReminders(dynamic appointment) async {
@@ -434,6 +444,19 @@ class NotificationService {
     final String doctorId = appointment.doctor.id;
 
     final now = DateTime.now();
+
+    // 0. 15 Minutes Before Start (local reminder)
+    final fifteenMinsBefore = start.subtract(const Duration(minutes: 15));
+    if (fifteenMinsBefore.isAfter(now)) {
+      final tz15 = tz.TZDateTime.from(fifteenMinsBefore, tz.local);
+      await schedule(
+        id: ('${appointmentId}_15').hashCode,
+        title: 'Appointment in 15 minutes',
+        body: 'Your consultation with Dr. $doctorName starts in 15 minutes.',
+        scheduledDate: tz15,
+        payload: 'appointment:$appointmentId',
+      );
+    }
 
     // 1. 30 Minutes Before Start
     final thirtyMinsBefore = start.subtract(const Duration(minutes: 30));

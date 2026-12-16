@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/backend.dart';
@@ -7,6 +8,7 @@ import '../../core/theme/app_colors.dart';
 import '../../providers/app_providers.dart';
 import '../auth/providers/auth_provider.dart';
 import 'providers/dashboard_provider.dart';
+import 'services/kyra_watch_service.dart';
 import '../cycle/my_cycle_screen.dart';
 import '../health/providers/health_data_provider.dart';
 import 'user_profile_screen.dart';
@@ -29,11 +31,248 @@ class HomeDashboardScreen extends ConsumerStatefulWidget {
 class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
   late final ScrollController _scrollController;
   bool _isKyraExpanded = false;
+  bool _handlingAutoDisconnect = false;
 
   @override
   void initState() {
     super.initState();
     _scrollController = ScrollController();
+  }
+
+  Future<void> _handleConnectKyra() async {
+    final controller = ref.read(kyraWatchControllerProvider.notifier);
+    final currentStage = ref.read(kyraWatchControllerProvider).stage;
+    if (currentStage == KyraWatchStage.connecting ||
+        currentStage == KyraWatchStage.disconnecting) {
+      return;
+    }
+
+    final gate = await controller.checkBluetoothGate();
+    if (!mounted) return;
+
+    if (gate != BluetoothGateStatus.ready) {
+      final reason = switch (gate) {
+        BluetoothGateStatus.permissionDenied => 'Bluetooth permission denied',
+        BluetoothGateStatus.unavailable => 'Bluetooth unavailable',
+        _ => 'Bluetooth is off',
+      };
+      controller.setConnectionFailed(reason);
+      await KyraBluetoothGateSheet.show(
+        context,
+        initialStatus: gate,
+        onTurnOnPressed: () => controller.checkBluetoothGate(requestEnable: true),
+      );
+      return;
+    }
+
+    controller.setConnecting();
+    final completed = await KyraBluetoothModal.show(context);
+    if (!mounted) return;
+    if (completed == true) {
+      await controller.connectWatch();
+    } else {
+      controller.cancelConnecting();
+    }
+  }
+
+  Future<void> _runDisconnectSequence(
+    KyraDisconnectReason reason, {
+    bool callControllerDisconnect = true,
+  }) async {
+    if (_handlingAutoDisconnect || !mounted) return;
+    _handlingAutoDisconnect = true;
+    try {
+      final controller = ref.read(kyraWatchControllerProvider.notifier);
+      controller.setStageDisconnecting();
+      await KyraDisconnectModal.show(context, reason: reason);
+      if (callControllerDisconnect) {
+        await controller.disconnect(reason: reason);
+      }
+      if (!mounted) return;
+      await HapticFeedback.lightImpact();
+      if (!mounted) return;
+      final message = reason == KyraDisconnectReason.bluetoothOff
+          ? 'Bluetooth turned off, Kyra disconnected'
+          : 'Kyra disconnected · Disconnected by you';
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(message),
+            duration: const Duration(seconds: 4),
+            action: SnackBarAction(
+              label: 'Reconnect',
+              textColor: AppColors.babyPink,
+              onPressed: _handleConnectKyra,
+            ),
+          ),
+        );
+    } finally {
+      _handlingAutoDisconnect = false;
+    }
+  }
+
+  Future<void> _handleConnectedPillTap() async {
+    final watchState = ref.read(kyraWatchControllerProvider);
+    if (watchState.stage != KyraWatchStage.connected) return;
+
+    final statusDesc = switch (watchState.dataStatus) {
+      KyraWatchDataStatus.live => 'Receiving live readings from Kyra',
+      KyraWatchDataStatus.waiting => 'Waiting for readings from Kyra...',
+      KyraWatchDataStatus.notWorn => 'Kyra is on, waiting for pulse signal',
+      KyraWatchDataStatus.offline => "Kyra isn't sending data right now",
+    };
+
+    final wantsDisconnect = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        decoration: const BoxDecoration(
+          color: AppColors.creamWhite,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        padding: EdgeInsets.fromLTRB(
+          24,
+          14,
+          24,
+          24 + MediaQuery.paddingOf(ctx).bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.borderGrey,
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'Kyra Connected',
+              style: GoogleFonts.playfairDisplay(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: AppColors.darkGreen,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              statusDesc,
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(
+                fontSize: 13.5,
+                color: AppColors.textMedium,
+              ),
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.accentCoral,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                child: const Text('Disconnect'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (wantsDisconnect != true || !mounted) return;
+
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        decoration: const BoxDecoration(
+          color: AppColors.creamWhite,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        padding: EdgeInsets.fromLTRB(
+          24,
+          14,
+          24,
+          24 + MediaQuery.paddingOf(ctx).bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.borderGrey,
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'Disconnect Kyra?',
+              style: GoogleFonts.playfairDisplay(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: AppColors.darkGreen,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Your health dashboard will stop receiving live watch updates.',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(
+                fontSize: 13.5,
+                color: AppColors.textMedium,
+              ),
+            ),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.of(ctx).pop(false),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.textDark,
+                      side: const BorderSide(color: AppColors.borderGrey),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                    child: const Text('Cancel'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(ctx).pop(true),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.accentCoral,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                    child: const Text('Disconnect'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _runDisconnectSequence(KyraDisconnectReason.user);
+    }
   }
 
   @override
@@ -45,9 +284,19 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authNotifierProvider);
-    final kyraStatus = ref.watch(kyraConnectionProvider);
-    final isKyraBusy = kyraStatus == KyraConnectionStatus.connecting ||
-        kyraStatus == KyraConnectionStatus.disconnecting;
+    final watchState = ref.watch(kyraWatchControllerProvider);
+    ref.listen<WatchConnectionSnapshot>(kyraWatchControllerProvider, (prev, next) {
+      if (prev?.stage == KyraWatchStage.connected &&
+          next.stage == KyraWatchStage.disconnected &&
+          next.disconnectReason != null &&
+          next.disconnectReason != KyraDisconnectReason.user &&
+          !_handlingAutoDisconnect) {
+        _runDisconnectSequence(
+          next.disconnectReason!,
+          callControllerDisconnect: false,
+        );
+      }
+    });
     final cycleState = ref.watch(cycleProvider);
     final healthScoreState = ref.watch(healthScoreProvider);
     final reminders = ref.watch(remindersProvider);
@@ -201,99 +450,12 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
 
                   // 4. HEALTH STATUS: 4 OVERLAPPING COLORED CARDS + "Connect Kyra" pill
                   HealthStatusRow(
-                    connectionStatus: kyraStatus,
-                    onConnectKyraTap: () async {
-                      if (isKyraBusy) return;
-                      if (kyraStatus == KyraConnectionStatus.connected) {
-                        ScaffoldMessenger.of(context)
-                          ..hideCurrentSnackBar()
-                          ..showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Kyra is connected (demo readings active).',
-                              ),
-                              duration: Duration(seconds: 2),
-                            ),
-                          );
-                        return;
-                      }
-                      ref.read(kyraConnectionProvider.notifier).state =
-                          KyraConnectionStatus.connecting;
-                      final connected = await KyraBluetoothModal.show(context);
-                      if (!mounted) return;
-                      ref.read(kyraConnectionProvider.notifier).state =
-                          connected == true
-                              ? KyraConnectionStatus.connected
-                              : KyraConnectionStatus.disconnected;
-                    },
-                    onDisconnectKyraTap: () async {
-                      if (isKyraBusy ||
-                          kyraStatus != KyraConnectionStatus.connected) {
-                        return;
-                      }
-                      final shouldDisconnect = await showDialog<bool>(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          backgroundColor: AppColors.creamWhite,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(24),
-                            side: const BorderSide(color: AppColors.borderGrey),
-                          ),
-                          title: Text(
-                            'Disconnect Kyra?',
-                            style: GoogleFonts.playfairDisplay(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.darkGreen,
-                            ),
-                          ),
-                          content: Text(
-                            'Your health dashboard will no longer receive device updates.',
-                            style: GoogleFonts.inter(
-                              fontSize: 13.5,
-                              height: 1.4,
-                              color: AppColors.textMedium,
-                            ),
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.of(ctx).pop(false),
-                              child: Text(
-                                'Cancel',
-                                style: GoogleFonts.inter(
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textMedium,
-                                ),
-                              ),
-                            ),
-                            FilledButton(
-                              onPressed: () => Navigator.of(ctx).pop(true),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: AppColors.accentCoral,
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                              ),
-                              child: Text(
-                                'Disconnect',
-                                style: GoogleFonts.inter(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                      if (shouldDisconnect == true && context.mounted) {
-                        ref.read(kyraConnectionProvider.notifier).state =
-                            KyraConnectionStatus.disconnecting;
-                        await KyraDisconnectModal.show(context);
-                        if (!mounted) return;
-                        ref.read(kyraConnectionProvider.notifier).state =
-                            KyraConnectionStatus.disconnected;
-                      }
-                    },
+                    watchState: watchState,
+                    onConnectKyraTap: _handleConnectKyra,
+                    onConnectedPillTap: _handleConnectedPillTap,
+                    onRetryWatchTap: () => ref
+                        .read(kyraWatchControllerProvider.notifier)
+                        .retryListener(),
                   ),
                   const SizedBox(height: 22),
 
