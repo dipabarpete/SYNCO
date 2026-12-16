@@ -135,13 +135,12 @@ class CycleOverviewCard extends StatelessWidget {
     final nextText = !cycle.hasHistory
         ? '--'
         : cycle.isOverdue
-            ? '${cycle.overdueDays}d overdue'
-            : cycle.predictedNextPeriod != null
-                ? DateFormat('MMM d').format(cycle.predictedNextPeriod!)
-                : (cycle.estimatedRangeStart != null &&
-                        cycle.estimatedRangeEnd != null)
-                    ? '${DateFormat('MMM d').format(cycle.estimatedRangeStart!)}-${DateFormat('MMM d').format(cycle.estimatedRangeEnd!)}'
-                    : '--';
+        ? '${cycle.overdueDays}d overdue'
+        : cycle.predictedNextPeriod != null
+        ? DateFormat('MMM d').format(cycle.predictedNextPeriod!)
+        : (cycle.estimatedRangeStart != null && cycle.estimatedRangeEnd != null)
+        ? '${DateFormat('MMM d').format(cycle.estimatedRangeStart!)}-${DateFormat('MMM d').format(cycle.estimatedRangeEnd!)}'
+        : '--';
 
     return Container(
       width: double.infinity,
@@ -236,7 +235,8 @@ class CycleOverviewCard extends StatelessWidget {
               Expanded(
                 child: _CycleMiniTile(
                   label: 'Cycle Length',
-                  value: cycle.hasHistory &&
+                  value:
+                      cycle.hasHistory &&
                           cycle.isCycleLengthKnown &&
                           cycle.totalDays > 0
                       ? '${cycle.totalDays} d'
@@ -335,7 +335,8 @@ class TodaySummaryCardView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dateStr = DateFormat('d MMM, y').format(snapshot.date);
-    final hasAnyLogged = snapshot.sleep != null ||
+    final hasAnyLogged =
+        snapshot.sleep != null ||
         snapshot.water.isNotEmpty ||
         snapshot.steps != null ||
         snapshot.cravings.isNotEmpty ||
@@ -343,89 +344,94 @@ class TodaySummaryCardView extends StatelessWidget {
         snapshot.mealCount > 0 ||
         latestWeight != null;
 
-    final tiles = <({
-      HealthTrackerType type,
-      IconData icon,
-      String value,
-      String label,
-      Color tint,
-      Color iconColor,
-    })>[
-      (
-        type: HealthTrackerType.sleep,
-        icon: Icons.bedtime_rounded,
-        value: snapshot.sleep == null
-            ? '--'
-            : '${(snapshot.sleep!.durationMinutes / 60).toStringAsFixed(1)}h',
-        label: 'Sleep',
-        tint: AppColors.paleGreenCard,
-        iconColor: AppColors.darkGreen,
-      ),
-      (
-        type: HealthTrackerType.water,
-        icon: Icons.water_drop_rounded,
-        value: snapshot.water.isEmpty
-            ? '--'
-            : '${snapshot.totalWaterCups % 1 == 0 ? snapshot.totalWaterCups.toInt() : snapshot.totalWaterCups.toStringAsFixed(1)}',
-        label: 'Water',
-        tint: const Color(0xFFEAF3FF),
-        iconColor: AppColors.waterColor,
-      ),
-      (
-        type: HealthTrackerType.steps,
-        icon: Icons.directions_walk_rounded,
-        value: snapshot.steps == null ? '--' : '${snapshot.steps!.count}',
-        label: 'Steps',
-        tint: const Color(0xFFEAF7EE),
-        iconColor: const Color(0xFF3E7D5F),
-      ),
-      (
-        type: HealthTrackerType.sugarCravings,
-        icon: Icons.cake_rounded,
-        value: snapshot.cravings.isEmpty ? '--' : '${snapshot.cravings.length}',
-        label: 'Cravings',
-        tint: const Color(0xFFFFEDE9),
-        iconColor: AppColors.accentCoral,
-      ),
-      (
-        type: HealthTrackerType.mentalWellness,
-        icon: Icons.self_improvement_rounded,
-        value: snapshot.wellness == null
-            ? '--'
-            : '${snapshot.wellness!.stressLevel}/5',
-        label: 'Stress',
-        tint: const Color(0xFFF3ECFC),
-        iconColor: AppColors.softPurple,
-      ),
-      (
-        type: HealthTrackerType.mentalWellness,
-        icon: Icons.bolt_rounded,
-        value: snapshot.wellness == null
-            ? '--'
-            : '${snapshot.wellness!.energyLevel}/5',
-        label: 'Energy',
-        tint: const Color(0xFFFFF8E1),
-        iconColor: AppColors.accentOrange,
-      ),
-      (
-        type: HealthTrackerType.food,
-        icon: Icons.restaurant_rounded,
-        value: snapshot.mealCount == 0 ? '--' : '${snapshot.mealCount}',
-        label: 'Meals',
-        tint: const Color(0xFFFFF2E6),
-        iconColor: AppColors.accentOrange,
-      ),
-      (
-        type: HealthTrackerType.weight,
-        icon: Icons.monitor_weight_rounded,
-        value: latestWeight == null
-            ? '--'
-            : '${latestWeight! % 1 == 0 ? latestWeight!.toInt() : latestWeight!.toStringAsFixed(1)}',
-        label: 'Weight',
-        tint: const Color(0xFFFDEBF1),
-        iconColor: AppColors.accentPink,
-      ),
-    ];
+    final tiles =
+        <
+          ({
+            HealthTrackerType type,
+            IconData icon,
+            String value,
+            String label,
+            Color tint,
+            Color iconColor,
+          })
+        >[
+          (
+            type: HealthTrackerType.sleep,
+            icon: Icons.bedtime_rounded,
+            value: snapshot.sleep == null
+                ? '--'
+                : '${(snapshot.sleep!.durationMinutes / 60).toStringAsFixed(1)}h',
+            label: 'Sleep',
+            tint: AppColors.paleGreenCard,
+            iconColor: AppColors.darkGreen,
+          ),
+          (
+            type: HealthTrackerType.water,
+            icon: Icons.water_drop_rounded,
+            value: snapshot.water.isEmpty
+                ? '--'
+                : '${snapshot.totalWaterCups % 1 == 0 ? snapshot.totalWaterCups.toInt() : snapshot.totalWaterCups.toStringAsFixed(1)}',
+            label: 'Water',
+            tint: const Color(0xFFEAF3FF),
+            iconColor: AppColors.waterColor,
+          ),
+          (
+            type: HealthTrackerType.steps,
+            icon: Icons.directions_walk_rounded,
+            value: snapshot.steps == null ? '--' : '${snapshot.steps!.count}',
+            label: 'Steps',
+            tint: const Color(0xFFEAF7EE),
+            iconColor: const Color(0xFF3E7D5F),
+          ),
+          (
+            type: HealthTrackerType.sugarCravings,
+            icon: Icons.cake_rounded,
+            value: snapshot.cravings.isEmpty
+                ? '--'
+                : '${snapshot.cravings.length}',
+            label: 'Cravings',
+            tint: const Color(0xFFFFEDE9),
+            iconColor: AppColors.accentCoral,
+          ),
+          (
+            type: HealthTrackerType.mentalWellness,
+            icon: Icons.self_improvement_rounded,
+            value: snapshot.wellness == null
+                ? '--'
+                : '${snapshot.wellness!.stressLevel}/5',
+            label: 'Stress',
+            tint: const Color(0xFFF3ECFC),
+            iconColor: AppColors.softPurple,
+          ),
+          (
+            type: HealthTrackerType.mentalWellness,
+            icon: Icons.bolt_rounded,
+            value: snapshot.wellness == null
+                ? '--'
+                : '${snapshot.wellness!.energyLevel}/5',
+            label: 'Energy',
+            tint: const Color(0xFFFFF8E1),
+            iconColor: AppColors.accentOrange,
+          ),
+          (
+            type: HealthTrackerType.food,
+            icon: Icons.restaurant_rounded,
+            value: snapshot.mealCount == 0 ? '--' : '${snapshot.mealCount}',
+            label: 'Meals',
+            tint: const Color(0xFFFFF2E6),
+            iconColor: AppColors.accentOrange,
+          ),
+          (
+            type: HealthTrackerType.weight,
+            icon: Icons.monitor_weight_rounded,
+            value: latestWeight == null
+                ? '--'
+                : '${latestWeight! % 1 == 0 ? latestWeight!.toInt() : latestWeight!.toStringAsFixed(1)}',
+            label: 'Weight',
+            tint: const Color(0xFFFDEBF1),
+            iconColor: AppColors.accentPink,
+          ),
+        ];
 
     return Container(
       width: double.infinity,
@@ -613,14 +619,15 @@ class KyraInsightCard extends StatefulWidget {
   State<KyraInsightCard> createState() => _KyraInsightCardState();
 }
 
+/// Slim pale-green Kyra insights strip with the Kyra flower logo.
 class _KyraInsightCardState extends State<KyraInsightCard> {
   bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final statusText = widget.patternCount > 0
-        ? 'AI found ${widget.patternCount} important pattern${widget.patternCount == 1 ? '' : 's'}'
-        : 'AI found no important patterns yet';
+        ? 'Kyra spotted ${widget.patternCount} pattern${widget.patternCount == 1 ? '' : 's'}'
+        : 'Kyra has no patterns to flag yet';
 
     return GestureDetector(
       onTapDown: (_) => setState(() => _pressed = true),
@@ -633,14 +640,10 @@ class _KyraInsightCardState extends State<KyraInsightCard> {
         curve: Curves.easeOut,
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
+            color: AppColors.paleGreenCard,
             borderRadius: BorderRadius.circular(24),
-            gradient: const LinearGradient(
-              colors: [Color(0xFFF3ECFC), Color(0xFFFCE6F0)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
             boxShadow: const [
               BoxShadow(
                 color: AppColors.shadowColor,
@@ -652,57 +655,41 @@ class _KyraInsightCardState extends State<KyraInsightCard> {
           child: Row(
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 38,
+                height: 38,
+                padding: const EdgeInsets.all(5),
                 decoration: const BoxDecoration(
                   color: AppColors.pureWhite,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
-                  Icons.auto_awesome_rounded,
-                  size: 20,
-                  color: AppColors.accentPink,
+                child: Image.asset(
+                  'assets/flowers/Hand-Drawn Pink Crayon Flower.png',
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => const Icon(
+                    Icons.local_florist_rounded,
+                    size: 18,
+                    color: AppColors.accentPink,
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Kyra AI',
-                      style: GoogleFonts.playfairDisplay(
-                        fontSize: 16.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.darkGreen,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      statusText,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.inter(
-                        fontSize: 12.5,
-                        color: AppColors.textMedium,
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  statusText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.darkGreen,
+                  ),
                 ),
               ),
-              const SizedBox(width: 10),
-              Container(
-                width: 34,
-                height: 34,
-                decoration: const BoxDecoration(
-                  color: AppColors.pureWhite,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.arrow_forward_ios_rounded,
-                  size: 14,
-                  color: AppColors.accentPink,
-                ),
+              const SizedBox(width: 8),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 22,
+                color: AppColors.darkGreen,
               ),
             ],
           ),
@@ -748,8 +735,9 @@ class SegmentedToggle extends StatelessWidget {
               AnimatedAlign(
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
-                alignment:
-                    isWeek ? Alignment.centerLeft : Alignment.centerRight,
+                alignment: isWeek
+                    ? Alignment.centerLeft
+                    : Alignment.centerRight,
                 child: Container(
                   width: halfWidth,
                   height: double.infinity,
@@ -823,7 +811,8 @@ class PatternsCard extends StatelessWidget {
     if (insights.isEmpty) {
       return Container(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+        constraints: const BoxConstraints(minHeight: 96),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
         decoration: BoxDecoration(
           color: AppColors.pureWhite,
           borderRadius: BorderRadius.circular(24),
@@ -835,41 +824,32 @@ class PatternsCard extends StatelessWidget {
             ),
           ],
         ),
-        child: Column(
+        child: Row(
           children: [
             Container(
-              width: 46,
-              height: 46,
-              decoration: const BoxDecoration(
-                color: AppColors.babyPink,
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: AppColors.accentPink.withValues(alpha: 0.14),
                 shape: BoxShape.circle,
               ),
               child: const Icon(
-                Icons.auto_awesome_rounded,
-                size: 22,
+                Icons.insights_rounded,
+                size: 20,
                 color: AppColors.accentPink,
               ),
             ),
-            const SizedBox(height: 12),
-            Text(
-              'Your patterns will appear here',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.playfairDisplay(
-                fontSize: 16.5,
-                fontWeight: FontWeight.w700,
-                color: AppColors.darkGreen,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              hasAnyData
-                  ? 'Keep logging a few more days so Kyra can spot trends.'
-                  : 'Log sleep, water, or mood to unlock gentle pattern insights.',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.inter(
-                fontSize: 12.5,
-                color: AppColors.textMedium,
-                height: 1.4,
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                hasAnyData
+                    ? 'Keep logging a few more days to reveal weekly trends.'
+                    : 'Log today\'s trackers to unlock your weekly patterns.',
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  color: AppColors.textMedium,
+                  height: 1.4,
+                ),
               ),
             ),
           ],
@@ -928,11 +908,7 @@ class TrackerCard extends StatefulWidget {
   final HealthTrackerModel tracker;
   final VoidCallback onTap;
 
-  const TrackerCard({
-    super.key,
-    required this.tracker,
-    required this.onTap,
-  });
+  const TrackerCard({super.key, required this.tracker, required this.onTap});
 
   @override
   State<TrackerCard> createState() => _TrackerCardState();
@@ -958,20 +934,10 @@ class _TrackerCardState extends State<TrackerCard> {
         duration: const Duration(milliseconds: 130),
         curve: Curves.easeOut,
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                AppColors.pureWhite,
-                t.pastelTint,
-              ],
-            ),
+            color: hasValue ? AppColors.paleGreenCard : AppColors.pureWhite,
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: t.color.withValues(alpha: 0.2),
-            ),
             boxShadow: const [
               BoxShadow(
                 color: AppColors.shadowColor,
@@ -982,95 +948,78 @@ class _TrackerCardState extends State<TrackerCard> {
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Row(
                 children: [
                   Container(
-                    width: 36,
-                    height: 36,
+                    width: 34,
+                    height: 34,
                     decoration: BoxDecoration(
-                      color: t.pastelTint,
-                      borderRadius: BorderRadius.circular(12),
+                      color: t.color.withValues(alpha: 0.14),
+                      shape: BoxShape.circle,
                     ),
-                    child: Icon(t.icon, size: 19, color: t.color),
+                    child: Icon(t.icon, size: 17, color: t.color),
                   ),
                   const Spacer(),
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
+                    width: 28,
+                    height: 28,
                     decoration: BoxDecoration(
-                      color: AppColors.pureWhite,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: t.color.withValues(alpha: 0.35),
-                      ),
+                      color: hasValue
+                          ? AppColors.darkGreen.withValues(alpha: 0.12)
+                          : AppColors.creamWhite,
+                      shape: BoxShape.circle,
                     ),
-                    child: Text(
-                      '+ Log',
-                      style: GoogleFonts.inter(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textDark,
-                      ),
+                    child: Icon(
+                      hasValue ? Icons.check_rounded : Icons.add_rounded,
+                      size: 16,
+                      color: hasValue
+                          ? AppColors.darkGreen
+                          : AppColors.textDark,
                     ),
                   ),
                 ],
               ),
-              const Spacer(),
-              Text(
-                t.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.inter(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textDark,
-                ),
-              ),
-              const SizedBox(height: 4),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  hasValue ? t.value! : 'Not logged',
-                  maxLines: 1,
-                  style: hasValue
-                      ? GoogleFonts.playfairDisplay(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.darkGreen,
-                        )
-                      : GoogleFonts.inter(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textMedium,
-                        ),
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                t.status,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.inter(
-                  fontSize: 11.5,
-                  color: AppColors.textMedium,
-                ),
-              ),
-              if (t.progress != null) ...[
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    value: t.progress!.clamp(0.0, 1.0),
-                    minHeight: 5,
-                    backgroundColor: AppColors.pureWhite,
-                    valueColor: AlwaysStoppedAnimation<Color>(t.color),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    t.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textDark,
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 2),
+                  Text(
+                    hasValue ? t.value! : 'Not logged',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
+                      fontSize: 12.5,
+                      fontWeight: hasValue ? FontWeight.w700 : FontWeight.w500,
+                      color: hasValue
+                          ? AppColors.darkGreen
+                          : AppColors.textMedium,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    t.status,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
+                      fontSize: 10.5,
+                      color: AppColors.textLight,
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
@@ -1106,10 +1055,7 @@ class HealthSectionTitle extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           subtitle,
-          style: GoogleFonts.inter(
-            fontSize: 12.5,
-            color: AppColors.textMedium,
-          ),
+          style: GoogleFonts.inter(fontSize: 12.5, color: AppColors.textMedium),
         ),
       ],
     );

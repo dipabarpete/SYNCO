@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/synco_ui.dart';
@@ -114,9 +115,7 @@ class _HealthTrackingScreenState extends ConsumerState<HealthTrackingScreen> {
         color: AppColors.darkGreen,
         pastelTint: AppColors.paleGreenCard,
         value: sleepMins == null ? null : formatDurationMinutes(sleepMins),
-        status: today.sleep == null
-            ? 'Goal: 8h · Tap to log'
-            : today.sleep!.quality,
+        status: today.sleep == null ? 'Goal: 8h' : today.sleep!.quality,
         goal: 480,
         progress: sleepMins == null ? null : sleepMins / 480.0,
       ),
@@ -125,14 +124,14 @@ class _HealthTrackingScreenState extends ConsumerState<HealthTrackingScreen> {
         type: HealthTrackerType.water,
         title: 'Water Intake',
         icon: Icons.water_drop_rounded,
-        color: AppColors.waterColor,
-        pastelTint: const Color(0xFFEAF3FF),
+        color: AppColors.accentPink,
+        pastelTint: AppColors.babyPink,
         value: today.water.isEmpty ? null : '${_cupsLabel(waterCups)} cups',
         status: today.water.isEmpty
             ? 'Goal: 8 glasses'
             : (today.water.last.hydrationLevel.isEmpty
-                ? 'Logged'
-                : today.water.last.hydrationLevel),
+                  ? 'Logged'
+                  : today.water.last.hydrationLevel),
         goal: 8,
         progress: today.water.isEmpty ? null : waterCups / 8.0,
       ),
@@ -141,8 +140,8 @@ class _HealthTrackingScreenState extends ConsumerState<HealthTrackingScreen> {
         type: HealthTrackerType.steps,
         title: 'Step Count',
         icon: Icons.directions_walk_rounded,
-        color: const Color(0xFF3E7D5F),
-        pastelTint: const Color(0xFFEAF7EE),
+        color: AppColors.accentOlive,
+        pastelTint: AppColors.paleGreenCard,
         value: stepsCount == null ? null : _thousands(stepsCount),
         status: stepsCount == null ? 'Goal: 8,000 steps' : 'Steps today',
         goal: 8000,
@@ -154,10 +153,10 @@ class _HealthTrackingScreenState extends ConsumerState<HealthTrackingScreen> {
         title: 'Sugar Cravings',
         icon: Icons.cake_rounded,
         color: AppColors.accentCoral,
-        pastelTint: const Color(0xFFFFEDE9),
+        pastelTint: AppColors.creamWhite,
         value: today.cravings.isEmpty ? null : today.cravings.last.craving,
         status: today.cravings.isEmpty
-            ? 'Tap to log'
+            ? 'Goal: Mindful'
             : '${today.cravings.last.level} · ${today.cravings.length} today',
       ),
       HealthTrackerModel(
@@ -165,43 +164,42 @@ class _HealthTrackingScreenState extends ConsumerState<HealthTrackingScreen> {
         type: HealthTrackerType.supplements,
         title: 'Supplements',
         icon: Icons.medication_rounded,
-        color: AppColors.accentCoral,
-        pastelTint: const Color(0xFFFFF0EC),
-        value:
-            today.supplements.isEmpty ? null : today.supplements.first.name,
+        color: AppColors.accentOrange,
+        pastelTint: AppColors.creamWhite,
+        value: today.supplements.isEmpty ? null : today.supplements.first.name,
         status: today.supplements.isEmpty
-            ? 'Tap to log'
+            ? 'Daily dose'
             : today.supplements.length > 1
-                ? '+${today.supplements.length - 1} more'
-                : '1 today',
+            ? '+${today.supplements.length - 1} more'
+            : '1 today',
       ),
       HealthTrackerModel(
         id: 'wellness',
         type: HealthTrackerType.mentalWellness,
         title: 'Mental Wellness',
         icon: Icons.self_improvement_rounded,
-        color: AppColors.softPurple,
-        pastelTint: const Color(0xFFF3ECFC),
+        color: AppColors.darkGreen,
+        pastelTint: AppColors.paleGreenCard,
         value: today.wellness?.mood,
         status: today.wellness == null
-            ? 'Tap to log'
-            : 'Stress ${today.wellness!.stressLevel}/5',
+            ? 'Stress & energy'
+            : 'Stress ${today.wellness!.stressLevel}/5 · Energy ${today.wellness!.energyLevel}/5',
       ),
       HealthTrackerModel(
         id: 'food',
         type: HealthTrackerType.food,
-        title: 'Food & Nutrition',
+        title: 'Meals',
         icon: Icons.restaurant_rounded,
         color: AppColors.accentOrange,
-        pastelTint: const Color(0xFFFFF2E6),
+        pastelTint: AppColors.creamWhite,
         value: today.mealCount == 0
             ? null
             : '${today.mealCount} ${today.mealCount == 1 ? 'meal' : 'meals'}',
         status: today.mealCount == 0
-            ? 'Tap to log'
+            ? 'Goal: 3 balanced'
             : (today.meals.last.mealType.isNotEmpty
-                ? today.meals.last.mealType
-                : 'Logged today'),
+                  ? today.meals.last.mealType
+                  : 'Logged today'),
       ),
       HealthTrackerModel(
         id: 'weight',
@@ -209,12 +207,12 @@ class _HealthTrackingScreenState extends ConsumerState<HealthTrackingScreen> {
         title: 'Weight',
         icon: Icons.monitor_weight_rounded,
         color: AppColors.accentPink,
-        pastelTint: const Color(0xFFFDEBF1),
+        pastelTint: AppColors.babyPink,
         value: data.weight.firstOrNull == null
             ? null
             : _weightLabel(data.weight.first.weight, data.weight.first.unit),
         status: data.weight.firstOrNull == null
-            ? 'Tap to log'
+            ? 'Optional check-in'
             : 'Latest · ${data.weight.first.date.day} ${_monthName(data.weight.first.date)}',
       ),
     ];
@@ -226,14 +224,21 @@ class _HealthTrackingScreenState extends ConsumerState<HealthTrackingScreen> {
     final cycle = ref.watch(cycleProvider);
     final weeklyInsights = ref.watch(aiWeeklyInsightsProvider);
     final monthlyInsights = ref.watch(aiMonthlyInsightsProvider);
-    final insights =
-        _range == PatternRange.week ? weeklyInsights : monthlyInsights;
+    final insights = _range == PatternRange.week
+        ? weeklyInsights
+        : monthlyInsights;
     final now = DateTime.now();
     final today = HealthAnalytics.daily(all: data.allEntries, date: now);
-    final dataDays =
-        HealthAnalytics.dataDaysLastDays(data.allEntries, now, days: 30);
+    final dataDays = HealthAnalytics.dataDaysLastDays(
+      data.allEntries,
+      now,
+      days: 30,
+    );
     final trackers = _buildTrackerModels(today, data);
-    final latestWeight = data.weight.firstOrNull;
+    final loggedCount = trackers
+        .where((t) => t.value != null && t.value!.trim().isNotEmpty)
+        .length;
+    final dateChipText = DateFormat('d MMM, y').format(now);
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -244,10 +249,10 @@ class _HealthTrackingScreenState extends ConsumerState<HealthTrackingScreen> {
         customFlowers: const [
           SyncoFlowerPlacement(
             assetPath: 'assets/flowers/Hand-Drawn Pink Crayon Flower.png',
-            top: 44,
-            right: -26,
-            size: 76,
-            opacity: 0.55,
+            bottom: 120,
+            left: -26,
+            size: 74,
+            opacity: 0.42,
           ),
         ],
         child: Scaffold(
@@ -267,7 +272,7 @@ class _HealthTrackingScreenState extends ConsumerState<HealthTrackingScreen> {
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: EdgeInsets.only(bottom: 120 + bottomPadding),
                       children: [
-                        // 1. Scrollable Header
+                        // 1. Header
                         HealthAppHeader(
                           title: 'Health',
                           subtitle:
@@ -282,27 +287,107 @@ class _HealthTrackingScreenState extends ConsumerState<HealthTrackingScreen> {
                             children: [
                               const SizedBox(height: 8),
 
-                              // 2. Cycle Overview Card
-                              CycleOverviewCard(cycle: cycle),
-                              const SizedBox(height: 16),
-
-                              // 3. Compact Today Summary Card
-                              TodaySummaryCardView(
-                                snapshot: today,
-                                latestWeight: latestWeight?.weight,
-                                weightUnit: latestWeight?.unit ?? 'kg',
-                                onTileTap: _openTracker,
+                              // 2. Cycle Overview
+                              _HealthSectionFade(
+                                delayMs: 0,
+                                child: CycleOverviewCard(cycle: cycle),
                               ),
-                              const SizedBox(height: 16),
+                              const SizedBox(height: 24),
 
-                              // 4. Kyra AI Insight Card
-                              KyraInsightCard(
-                                patternCount: insights.length,
-                                onTap: _openAllInsights,
+                              // 3. Unified Today Section (Header + Progress + 2-col Grid)
+                              Row(
+                                children: [
+                                  Text(
+                                    'Today',
+                                    style: GoogleFonts.playfairDisplay(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.darkGreen,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.pureWhite,
+                                      borderRadius: BorderRadius.circular(999),
+                                      boxShadow: const [
+                                        BoxShadow(
+                                          color: AppColors.shadowColor,
+                                          blurRadius: 6,
+                                          offset: Offset(0, 2),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Text(
+                                      dateChipText,
+                                      style: GoogleFonts.inter(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.textDark,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(999),
+                                      child: LinearProgressIndicator(
+                                        value: trackers.isEmpty
+                                            ? 0
+                                            : loggedCount / trackers.length,
+                                        minHeight: 6,
+                                        backgroundColor: AppColors.pureWhite
+                                            .withValues(alpha: 0.8),
+                                        valueColor:
+                                            const AlwaysStoppedAnimation<Color>(
+                                              AppColors.accentPink,
+                                            ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    '$loggedCount of ${trackers.length} logged',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textMedium,
+                                    ),
+                                  ),
+                                ],
                               ),
                               const SizedBox(height: 12),
+                              _buildTrackerGrid(trackers),
+                              const SizedBox(height: 24),
 
-                              // 5. Weekly / Monthly Toggle + Patterns Card
+                              // 4. Kyra Insights Strip
+                              _HealthSectionFade(
+                                delayMs: 80,
+                                child: KyraInsightCard(
+                                  patternCount: insights.length,
+                                  onTap: _openAllInsights,
+                                ),
+                              ),
+                              const SizedBox(height: 24),
+
+                              // 5. Patterns (Weekly/Monthly + Chart or Compact Empty State)
+                              Text(
+                                'Patterns',
+                                style: GoogleFonts.playfairDisplay(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.darkGreen,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
                               SegmentedToggle(
                                 range: _range,
                                 onChanged: (r) => setState(() => _range = r),
@@ -312,25 +397,18 @@ class _HealthTrackingScreenState extends ConsumerState<HealthTrackingScreen> {
                                 _buildErrorBanner(data.errorMessage!),
                                 const SizedBox(height: 12),
                               ],
-                              PatternsCard(
-                                hasAnyData: dataDays > 0,
-                                insights: insights,
-                                onViewAll: _openAllInsights,
-                                onInsightTap: _showInsightDetails,
+                              _HealthSectionFade(
+                                delayMs: 140,
+                                child: PatternsCard(
+                                  hasAnyData: dataDays > 0,
+                                  insights: insights,
+                                  onViewAll: _openAllInsights,
+                                  onInsightTap: _showInsightDetails,
+                                ),
                               ),
-                              const SizedBox(height: 24),
-
-                              // 6. Health Trackers Grid
-                              const HealthSectionTitle(
-                                title: 'Health Trackers',
-                                subtitle:
-                                    'Track the small things that shape your wellbeing.',
-                              ),
-                              const SizedBox(height: 12),
-                              _buildTrackerGrid(trackers),
                               const SizedBox(height: 16),
 
-                              // 7. Privacy Note
+                              // Privacy Note
                               const PrivacyNote(),
                             ],
                           ),
@@ -374,30 +452,24 @@ class _HealthTrackingScreenState extends ConsumerState<HealthTrackingScreen> {
   }
 
   Widget _buildTrackerGrid(List<HealthTrackerModel> trackers) {
-    final isWide = MediaQuery.sizeOf(context).width >= 600;
     const spacing = 12.0;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final itemWidth = (constraints.maxWidth - spacing) / 2;
-        final itemHeight =
-            (itemWidth * 1.02).clamp(isWide ? 176.0 : 158.0, 200.0).toDouble();
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: spacing,
-            mainAxisSpacing: spacing,
-            mainAxisExtent: itemHeight,
-          ),
-          itemCount: trackers.length,
-          itemBuilder: (context, index) {
-            final t = trackers[index];
-            return TrackerCard(
-              tracker: t,
-              onTap: () => _openTracker(t.type),
-            );
-          },
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final itemHeight = (116.0 * textScale.clamp(1.0, 1.25)).toDouble();
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: spacing,
+        mainAxisSpacing: spacing,
+        mainAxisExtent: itemHeight,
+      ),
+      itemCount: trackers.length,
+      itemBuilder: (context, index) {
+        final t = trackers[index];
+        return _HealthSectionFade(
+          delayMs: 30 * index,
+          child: TrackerCard(tracker: t, onTap: () => _openTracker(t.type)),
         );
       },
     );
@@ -420,17 +492,43 @@ class _HealthTrackingScreenState extends ConsumerState<HealthTrackingScreen> {
   }
 
   static String _monthName(DateTime d) => const [
-        'Jan',
-        'Feb',
-        'Mar',
-        'Apr',
-        'May',
-        'Jun',
-        'Jul',
-        'Aug',
-        'Sep',
-        'Oct',
-        'Nov',
-        'Dec',
-      ][d.month - 1];
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ][d.month - 1];
+}
+
+class _HealthSectionFade extends StatelessWidget {
+  final int delayMs;
+  final Widget child;
+
+  const _HealthSectionFade({required this.delayMs, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: 260 + delayMs),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) {
+        return Opacity(
+          opacity: value,
+          child: Transform.translate(
+            offset: Offset(0, (1 - value) * 8),
+            child: child,
+          ),
+        );
+      },
+      child: child,
+    );
+  }
 }
