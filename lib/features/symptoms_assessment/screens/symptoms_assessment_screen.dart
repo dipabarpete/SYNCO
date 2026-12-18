@@ -5,8 +5,6 @@ import '../../../core/theme/app_colors.dart';
 import '../models/saved_screening_result.dart';
 import '../providers/screening_results_provider.dart';
 import 'pcos_assessment_screen.dart';
-import 'endometriosis_assessment_screen.dart';
-import 'fibroids_assessment_screen.dart';
 
 class SymptomsAssessmentScreen extends ConsumerWidget {
   const SymptomsAssessmentScreen({super.key});
@@ -152,40 +150,7 @@ class SymptomsAssessmentScreen extends ConsumerWidget {
                           );
                         },
                       ),
-                      const SizedBox(height: 14),
-
-                      // Option 2: Endometriosis
-                      _AssessmentOptionCard(
-                        title: 'Endometriosis',
-                        subtitle: 'Symptom screening for Endometriosis & pelvic health',
-                        icon: Icons.favorite_border_rounded,
-                        lastResult: results[ScreeningAssessmentType.endometriosis],
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => const EndometriosisAssessmentScreen(),
-                            ),
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Option 3: Uterine Fibroids
-                      _AssessmentOptionCard(
-                        title: 'Uterine Fibroids',
-                        subtitle: 'Symptom screening for Uterine Fibroids & uterine health',
-                        icon: Icons.grain_rounded,
-                        lastResult: results[ScreeningAssessmentType.uterineFibroids],
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => const FibroidsAssessmentScreen(),
-                            ),
-                          );
-                        },
-                      ),
+                      const SizedBox(height: 12),
                     ],
                   ),
                 ),
