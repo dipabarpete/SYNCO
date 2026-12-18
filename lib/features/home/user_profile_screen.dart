@@ -18,6 +18,7 @@ class UserProfileScreen extends ConsumerStatefulWidget {
 
 class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
   bool _isLoading = true;
+  bool _isDeleting = false;
   String? _errorMessage;
   Map<String, dynamic>? _firestoreData;
 
@@ -460,6 +461,55 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                                           const SizedBox(height: 22),
                                         ],
 
+                                        // Delete My Account Danger Outlined Button
+                                        SizedBox(
+                                          height: 52,
+                                          child: OutlinedButton.icon(
+                                            onPressed: _isDeleting
+                                                ? null
+                                                : _confirmDeleteAccount,
+                                            style: OutlinedButton.styleFrom(
+                                              backgroundColor: AppColors
+                                                  .deepRose
+                                                  .withValues(alpha: 0.08),
+                                              foregroundColor:
+                                                  AppColors.deepRose,
+                                              side: BorderSide(
+                                                color: AppColors.deepRose
+                                                    .withValues(alpha: 0.55),
+                                                width: 1.2,
+                                              ),
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                              ),
+                                            ),
+                                            icon: _isDeleting
+                                                ? const SizedBox(
+                                                    width: 18,
+                                                    height: 18,
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                      color: AppColors.deepRose,
+                                                    ),
+                                                  )
+                                                : const Icon(
+                                                    Icons
+                                                        .delete_outline_rounded,
+                                                    size: 18,
+                                                  ),
+                                            label: Text(
+                                              'Delete My Account',
+                                              style: GoogleFonts.inter(
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 12),
+
                                         // Sign Out Outlined Sage/Olive Button
                                         SizedBox(
                                           height: 52,
@@ -513,6 +563,74 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _confirmDeleteAccount() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.creamWhite,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          'Delete Account?',
+          style: GoogleFonts.playfairDisplay(
+            fontWeight: FontWeight.w700,
+            color: AppColors.deepRose,
+          ),
+        ),
+        content: Text(
+          'Are you sure you want to permanently delete your account? This action cannot be undone.',
+          style: GoogleFonts.inter(
+            fontSize: 14,
+            color: AppColors.textDark,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(
+              'Cancel',
+              style: GoogleFonts.inter(
+                fontWeight: FontWeight.w600,
+                color: AppColors.textMedium,
+              ),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.deepRose,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+            child: Text(
+              'Delete Account',
+              style: GoogleFonts.inter(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isDeleting = true);
+    try {
+      await ref.read(authNotifierProvider.notifier).deleteAccount();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isDeleting = false);
+      final message = e.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: AppColors.deepRose,
+        ),
+      );
+    }
   }
 
   Widget _defaultAvatar() {

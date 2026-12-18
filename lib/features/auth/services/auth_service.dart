@@ -542,28 +542,82 @@ class AuthService {
   // DELETE ACCOUNT
   // -------------------------------------------------------------------------
 
+  static const List<String> _userSubcollections = [
+    'daily_logs',
+    'lab_reports',
+    'kyra_chats',
+    'blocked_users',
+    'exercise_sessions',
+    'exercise_achievements',
+    'stress_journals',
+    'stress_checkins',
+    'health_summaries',
+    'notifications',
+    'screening_results',
+  ];
+
+  Future<void> _deleteQueryDocs(
+    FirebaseFirestore firestore,
+    Query<Map<String, dynamic>> query,
+  ) async {
+    final snap = await query.get();
+    if (snap.docs.isEmpty) return;
+    const chunkSize = 400;
+    for (var i = 0; i < snap.docs.length; i += chunkSize) {
+      final batch = firestore.batch();
+      final end = (i + chunkSize < snap.docs.length)
+          ? i + chunkSize
+          : snap.docs.length;
+      for (var j = i; j < end; j++) {
+        batch.delete(snap.docs[j].reference);
+      }
+      await batch.commit();
+    }
+  }
+
+  Future<void> _deleteUserData(
+    FirebaseFirestore firestore,
+    String uid,
+  ) async {
+    final userDoc = firestore.collection('users').doc(uid);
+    for (final subcollection in _userSubcollections) {
+      await _deleteQueryDocs(firestore, userDoc.collection(subcollection));
+    }
+    await _deleteQueryDocs(
+      firestore,
+      firestore.collection('whisper_posts').where('authorId', isEqualTo: uid),
+    );
+    await userDoc.delete();
+    await firestore.collection('doctors').doc(uid).delete();
+  }
+
   Future<void> deleteAccount() async {
     final auth = _firebaseAuth;
     final firestore = Backend.firestore;
     final user = auth?.currentUser;
-    
-    if (user != null) {
-      try {
-        if (firestore != null) {
-          // Delete from users collection
-          await firestore.collection('users').doc(user.uid).delete();
-          // Also delete from doctors collection just in case
-          await firestore.collection('doctors').doc(user.uid).delete();
-        }
-        await user.delete();
-      } on fb.FirebaseAuthException catch (e) {
-        if (e.code == 'requires-recent-login') {
-          throw Exception('Please log out and log back in to delete your account.');
-        }
-        throw Exception(_formatFirebaseAuthError(e));
-      } catch (e) {
-        throw Exception('Failed to delete account: $e');
+
+    if (user == null) {
+      throw Exception('No active account session found. Please sign in again.');
+    }
+
+    try {
+      if (firestore != null) {
+        await _deleteUserData(firestore, user.uid);
       }
+      await user.delete();
+      await clearCachedProfile(user.uid);
+      try {
+        if (kIsWeb || defaultTargetPlatform == TargetPlatform.android) {
+          await gsi.GoogleSignIn().signOut();
+        }
+      } catch (_) {}
+    } on fb.FirebaseAuthException catch (e) {
+      if (e.code == 'requires-recent-login') {
+        throw Exception('Please log out and log back in to delete your account.');
+      }
+      throw Exception(_formatFirebaseAuthError(e));
+    } catch (e) {
+      throw Exception('Failed to delete account: $e');
     }
   }
 

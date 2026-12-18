@@ -492,6 +492,28 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
 
   // ---------------------------------------------------------------------------
+  // DELETE ACCOUNT
+  // ---------------------------------------------------------------------------
+
+  Future<void> deleteAccount() async {
+    debugPrint(
+      '[AUTH] Deleting account...',
+    );
+
+    await _authService.deleteAccount();
+
+    if (mounted) {
+      state = AuthState.unauthenticated();
+    }
+    AppNavigator.popToRoot();
+
+    debugPrint(
+      '[AUTH] Account deletion completed.',
+    );
+  }
+
+
+  // ---------------------------------------------------------------------------
   // UPDATE PROFILE
   // ---------------------------------------------------------------------------
 
