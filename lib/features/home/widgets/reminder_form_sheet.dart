@@ -71,7 +71,7 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
     (
       name: 'Sleep',
       icon: Icons.bedtime_rounded,
-      tint: Color(0xFF7C5CBF),
+      tint: AppColors.accentOlive,
       assetPath: null,
     ),
     (

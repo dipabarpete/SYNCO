@@ -231,7 +231,40 @@ void main() {
     expect(find.text('Bluetooth is ready'), findsOneWidget);
   });
 
-  testWidgets('HealthStatusRow merges 4 cards when offline or notWorn',
+  test('KyraWatchReading parses int/double/num, defaults missing, rejects negative',
+      () {
+    final parsed = KyraWatchReading.fromMap({
+      'uptimeMs': 1500.0,
+      'steps': 40.9,
+      'sleepHours': 7.0,
+      'sleepMinutes': 20.0,
+      'isSleeping': true,
+      'bpm': -5,
+      'bpmValid': false,
+      'spo2': 'bad',
+      'spo2Valid': false,
+    });
+
+    expect(parsed, isNotNull);
+    expect(parsed!.uptimeMs, 1500);
+    expect(parsed.steps, 40);
+    expect(parsed.hasSteps, isTrue);
+    expect(parsed.sleepHours, 7);
+    expect(parsed.sleepMinutes, 20);
+    expect(parsed.isSleeping, isTrue);
+    expect(parsed.bpm, isNull);
+    expect(parsed.spo2, isNull);
+
+    final missingSteps = KyraWatchReading.fromMap({'uptimeMs': 2000});
+    expect(missingSteps, isNotNull);
+    expect(missingSteps!.hasSteps, isFalse);
+    expect(missingSteps.sleepHours, 0);
+    expect(missingSteps.sleepMinutes, 0);
+    expect(missingSteps.isSleeping, isFalse);
+    expect(missingSteps == KyraWatchReading.fromMap({'uptimeMs': 2000}), isTrue);
+  });
+
+  testWidgets('HealthStatusRow disconnected and connecting shimmer states',
       (tester) async {
     await tester.pumpWidget(
       const ProviderScope(
@@ -241,8 +274,7 @@ void main() {
               padding: EdgeInsets.all(16),
               child: HealthStatusRow(
                 watchState: WatchConnectionSnapshot(
-                  stage: KyraWatchStage.connected,
-                  dataStatus: KyraWatchDataStatus.notWorn,
+                  stage: KyraWatchStage.disconnected,
                 ),
               ),
             ),
@@ -250,21 +282,86 @@ void main() {
         ),
       ),
     );
-    await tester.pump(const Duration(milliseconds: 950));
+    expect(find.text('--'), findsNWidgets(4));
+    expect(find.text('No data'), findsNWidgets(4));
+    expect(find.text('Sleep'), findsOneWidget);
 
-    expect(
-      find.text("Kyra is on, but can't read your pulse"),
-      findsOneWidget,
-    );
-    expect(
-      find.bySemanticsLabel(
-        RegExp('Please turn on your smart band or wear it properly'),
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: Padding(
+              padding: EdgeInsets.all(16),
+              child: HealthStatusRow(
+                watchState: WatchConnectionSnapshot(
+                  stage: KyraWatchStage.connected,
+                  dataStatus: KyraWatchDataStatus.waiting,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
-      findsOneWidget,
     );
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Connecting...'), findsNWidgets(4));
   });
 
-  testWidgets('HealthStatusRow shows live readings on the 4 cards when live',
+  testWidgets(
+      'HealthStatusRow live with steps 40, sleep 0, bpm invalid does not merge',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(1.25)),
+            child: Scaffold(
+              body: Padding(
+                padding: EdgeInsets.all(16),
+                child: HealthStatusRow(
+                  watchState: WatchConnectionSnapshot(
+                    stage: KyraWatchStage.connected,
+                    dataStatus: KyraWatchDataStatus.live,
+                    reading: KyraWatchReading(
+                      activeSeconds: 45,
+                      bpm: null,
+                      bpmValid: false,
+                      hrSource: 'NONE',
+                      motion: 'Still',
+                      spo2: null,
+                      spo2Valid: false,
+                      steps: 40,
+                      sleepHours: 0,
+                      sleepMinutes: 0,
+                      isSleeping: false,
+                      uptimeMs: 9000,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('40'), findsOneWidget);
+    expect(find.text('steps'), findsOneWidget);
+    expect(find.text('0 h'), findsOneWidget);
+    expect(find.text('Not recorded yet'), findsOneWidget);
+    expect(find.text('Wear Kyra snugly to measure'), findsNWidgets(2));
+    expect(find.text("Kyra isn't sending data"), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'HealthStatusRow updates steps count-up, sleep 7h 20m sleeping, and valid pulse',
       (tester) async {
     await tester.pumpWidget(
       const ProviderScope(
@@ -277,14 +374,18 @@ void main() {
                   stage: KyraWatchStage.connected,
                   dataStatus: KyraWatchDataStatus.live,
                   reading: KyraWatchReading(
-                    activeSeconds: 45,
+                    activeSeconds: 120,
                     bpm: 74,
                     bpmValid: true,
                     hrSource: 'ppg',
                     motion: 'Resting',
                     spo2: 99,
                     spo2Valid: true,
-                    uptimeMs: 9000,
+                    steps: 1250,
+                    sleepHours: 7,
+                    sleepMinutes: 20,
+                    isSleeping: true,
+                    uptimeMs: 12000,
                   ),
                 ),
               ),
@@ -293,13 +394,85 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
 
+    expect(find.text('1,250'), findsOneWidget);
+    expect(find.text('steps'), findsOneWidget);
+    expect(find.text('7 h 20 m'), findsOneWidget);
+    expect(find.text('Sleeping'), findsOneWidget);
+    expect(find.byIcon(Icons.nightlight_round), findsOneWidget);
     expect(find.text('74'), findsOneWidget);
     expect(find.text('BPM'), findsOneWidget);
     expect(find.text('Resting'), findsOneWidget);
     expect(find.text('99'), findsOneWidget);
     expect(find.text('%'), findsOneWidget);
-    expect(find.text('Not tracked by watch'), findsNWidgets(2));
+  });
+
+  testWidgets('HealthStatusRow merges 4 cards when offline and splits when live',
+      (tester) async {
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: Padding(
+              padding: EdgeInsets.all(16),
+              child: HealthStatusRow(
+                watchState: WatchConnectionSnapshot(
+                  stage: KyraWatchStage.connected,
+                  dataStatus: KyraWatchDataStatus.offline,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 950));
+
+    expect(find.text("Kyra isn't sending data"), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(
+        RegExp('Please turn on your smart band or wear it properly'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: Padding(
+              padding: EdgeInsets.all(16),
+              child: HealthStatusRow(
+                watchState: WatchConnectionSnapshot(
+                  stage: KyraWatchStage.connected,
+                  dataStatus: KyraWatchDataStatus.live,
+                  reading: KyraWatchReading(
+                    activeSeconds: 20,
+                    bpm: 72,
+                    bpmValid: true,
+                    hrSource: 'ppg',
+                    motion: 'Walking',
+                    spo2: 98,
+                    spo2Valid: true,
+                    steps: 520,
+                    sleepHours: 0,
+                    sleepMinutes: 40,
+                    isSleeping: false,
+                    uptimeMs: 15000,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 800));
+
+    expect(find.text('40 m'), findsOneWidget);
+    expect(find.text('520'), findsOneWidget);
+    expect(find.text('72'), findsOneWidget);
+    expect(find.text("Kyra isn't sending data"), findsNothing);
   });
 }

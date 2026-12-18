@@ -563,6 +563,35 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
+  Future<void> patchProfileFields(
+    Map<String, dynamic> changedFields,
+    UserProfile updatedLocalProfile,
+  ) async {
+    if (Backend.firestore != null && changedFields.isNotEmpty) {
+      try {
+        await _authService.patchProfileFields(
+          updatedLocalProfile.id,
+          changedFields,
+        );
+      } catch (e) {
+        final message = _authService.formatProfileError(e);
+        if (mounted) {
+          state = state.copyWith(errorMessage: message);
+        }
+        throw Exception(message);
+      }
+    }
+
+    if (mounted) {
+      state = state.copyWith(
+        userProfile: updatedLocalProfile,
+        status: AuthStatus.authenticated,
+        errorMessage: null,
+      );
+    }
+    await _authService.cacheProfileLocally(updatedLocalProfile);
+  }
+
 
   // ---------------------------------------------------------------------------
   // CLEAR MESSAGES

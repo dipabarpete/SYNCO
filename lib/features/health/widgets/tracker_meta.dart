@@ -34,7 +34,7 @@ class TrackerMeta {
   );
   static const TrackerMeta wellness = TrackerMeta(
     icon: Icons.spa_rounded,
-    color: Color(0xFF7C5CBF),
+    color: AppColors.accentOlive,
   );
   static const TrackerMeta food = TrackerMeta(
     icon: Icons.restaurant_rounded,

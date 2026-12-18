@@ -505,6 +505,25 @@ class AuthService {
     }
   }
 
+  Future<void> patchProfileFields(
+    String uid,
+    Map<String, dynamic> changedFields,
+  ) async {
+    final firestore = Backend.firestore;
+    if (firestore == null) {
+      throw StateError('Firebase client is not initialized.');
+    }
+    if (changedFields.isEmpty) return;
+    final payload = <String, dynamic>{
+      ...changedFields,
+      'updated_at': DateTime.now().toIso8601String(),
+    };
+    await firestore
+        .collection('users')
+        .doc(uid)
+        .set(payload, SetOptions(merge: true));
+  }
+
   String formatProfileError(Object error) {
     if (error is FirebaseException) {
       switch (error.code) {

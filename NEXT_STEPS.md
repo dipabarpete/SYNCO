@@ -15,3 +15,15 @@
 - Local 15-minute pre-appointment reminders are scheduled on-device via `NotificationService`.
 - Sending a remote push notification (FCM) to the patient's device immediately when the doctor confirms an appointment requires a Firebase Cloud Function listening to `bookings/{bookingId}` `onUpdate`.
 
+## 4. Daily Steps Baseline & Watch Reset Handling
+- The watch's `steps` counter resets whenever the device restarts, so the raw `steps` value in `kyra_watch/live` is not guaranteed to be a full daily total.
+- Before release, track a per-user, per-date daily baseline at `users/{uid}/watchDaily/{yyyy-MM-dd}` with:
+  - `steps` (int): accumulated daily step total for that date.
+  - `lastRawSteps` (int): the last raw counter value observed from the watch.
+  - `updatedAt` (Timestamp): last update time.
+- **Delta & reset detection**:
+  - If `rawSteps >= lastRawSteps`: `delta = rawSteps - lastRawSteps`; increment `steps` by `delta` and set `lastRawSteps = rawSteps`.
+  - If `rawSteps < lastRawSteps` (watch restarted/reset): treat `rawSteps` as a fresh segment, increment `steps` by `rawSteps`, and set `lastRawSteps = rawSteps`.
+  - On a new calendar day (`yyyy-MM-dd`), initialize a new document with `steps = 0` and `lastRawSteps = rawSteps` so yesterday's counter isn't carried into today.
+- **Per-user path requirement**: `kyra_watch/live` is a prototype shared path and must be migrated to a per-user path (e.g., `users/{uid}/watch/live`) before release, with owner-only Firestore security rules.
+

@@ -9,9 +9,9 @@ class AppColors {
   static const Color blushPink = Color(0xFFF780AC);
   static const Color babyPink = Color(0xFFFCE4EC);
   static const Color babyPinkAccent = Color(0xFFF7B8CC);
-  static const Color softLavender = Color(0xFFF0EBF8);
+  static const Color softLavender = Color(0xFFFCE4EC);
   static const Color lavenderAccent = Color(0xFFF7B8CC);
-  static const Color lightLavenderBg = Color(0xFFF3EEFA);
+  static const Color lightLavenderBg = Color(0xFFF0F6EA);
   static const Color pureWhite = Color(0xFFFFFFFF);
   static const Color paleGreenCard = Color(0xFFF0F6EA);
 
@@ -35,6 +35,14 @@ class AppColors {
   static const Color pendingAmberSoft = Color(0xFFFDF3DF);
   static const Color confirmedGreen = Color(0xFF3F5E0E);
 
+  // Semantic Status Tokens (palette-aligned)
+  static const Color success = Color(0xFF3F5E0E);
+  static const Color successBg = Color(0xFFF0F6EA);
+  static const Color warning = Color(0xFFF4A631);
+  static const Color warningBg = Color(0xFFFDF3DF);
+  static const Color error = Color(0xFFEE5A40);
+  static const Color errorBg = Color(0xFFFFECEA);
+
   // Text & Neutrals (high-contrast dark text)
   static const Color textDark = Color(0xFF222222);
   static const Color textMedium = Color(0xFF4F4A42);
@@ -54,7 +62,7 @@ class AppColors {
   // Health Data Indicator Colors
   static const Color weightColor = Color(0xFFF780AC);
   static const Color sleepColor = Color(0xFF3F5E0E);
-  static const Color waterColor = Color(0xFF4A8FE7);
+  static const Color waterColor = Color(0xFF3F5E0E);
   static const Color acneColor = Color(0xFFEE5A40);
   static const Color stressColor = Color(0xFFF4A631);
   static const Color sugarColor = Color(0xFFA89830);
@@ -84,4 +92,42 @@ class AppColors {
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
+}
+
+/// 8-point spacing scale used across SYNCO screens.
+class AppSpacing {
+  static const double xs = 4;
+  static const double sm = 8;
+  static const double md = 12;
+  static const double lg = 16;
+  static const double xl = 24;
+  static const double xxl = 32;
+}
+
+/// Standardized corner radii.
+class AppRadii {
+  static const double sm = 12;
+  static const double md = 20;
+  static const double lg = 24;
+  static const double xl = 28;
+  static const double pill = 999;
+}
+
+/// Soft shadow presets for cards and interactive surfaces.
+class AppShadows {
+  static const List<BoxShadow> soft = [
+    BoxShadow(
+      color: AppColors.shadowColor,
+      blurRadius: 14,
+      offset: Offset(0, 5),
+    ),
+  ];
+
+  static final List<BoxShadow> pinkTinted = [
+    BoxShadow(
+      color: AppColors.accentPink.withValues(alpha: 0.16),
+      blurRadius: 16,
+      offset: const Offset(0, 6),
+    ),
+  ];
 }

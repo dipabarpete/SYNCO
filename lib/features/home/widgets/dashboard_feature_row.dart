@@ -41,7 +41,8 @@ class DashboardFeatureRow extends StatelessWidget {
                   imagePath: 'assets/ICONS/food_scanner.png',
                   fallbackIcon: Icons.restaurant_rounded,
                   fillColor: const Color(0xFFFDF0F4),
-                  onTap: onFoodScannerTap ??
+                  onTap:
+                      onFoodScannerTap ??
                       () {
                         Navigator.push(
                           context,
@@ -60,7 +61,8 @@ class DashboardFeatureRow extends StatelessWidget {
                   fallbackIcon: Icons.description_rounded,
                   fillColor: const Color(0xFFFFF4E8),
                   visualScale: 1.12,
-                  onTap: onLabReportTap ??
+                  onTap:
+                      onLabReportTap ??
                       () {
                         Navigator.push(
                           context,
@@ -78,7 +80,8 @@ class DashboardFeatureRow extends StatelessWidget {
                   imagePath: 'assets/ICONS/symptom_analysis.png',
                   fallbackIcon: Icons.health_and_safety_rounded,
                   fillColor: const Color(0xFFF3F7EC),
-                  onTap: onSymptomAnalysisTap ??
+                  onTap:
+                      onSymptomAnalysisTap ??
                       () {
                         Navigator.push(
                           context,

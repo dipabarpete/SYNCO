@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
 import 'package:shimmer/shimmer.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -34,11 +35,12 @@ class _HealthStatusRowState extends ConsumerState<HealthStatusRow>
   late final AnimationController _shakeAnim;
   late final AnimationController _bandPulseAnim;
   late final AnimationController _wordRevealAnim;
+  late final AnimationController _hintPulseAnim;
+  int _previousSteps = 0;
 
   bool get _shouldMerge =>
       widget.watchState.stage == KyraWatchStage.connected &&
-      (widget.watchState.dataStatus == KyraWatchDataStatus.offline ||
-          widget.watchState.dataStatus == KyraWatchDataStatus.notWorn);
+      widget.watchState.dataStatus == KyraWatchDataStatus.offline;
 
   @override
   void initState() {
@@ -64,6 +66,11 @@ class _HealthStatusRowState extends ConsumerState<HealthStatusRow>
       vsync: this,
       duration: const Duration(milliseconds: 900),
     );
+    _hintPulseAnim = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    )..repeat(reverse: true);
+    _previousSteps = widget.watchState.reading?.steps ?? 0;
 
     if (_shouldMerge) {
       _bandPulseAnim.repeat();
@@ -74,6 +81,13 @@ class _HealthStatusRowState extends ConsumerState<HealthStatusRow>
   @override
   void didUpdateWidget(covariant HealthStatusRow oldWidget) {
     super.didUpdateWidget(oldWidget);
+
+    final oldReading = oldWidget.watchState.reading;
+    if (oldReading != null && oldReading.hasSteps) {
+      _previousSteps = oldReading.steps;
+    } else if (widget.watchState.stage != KyraWatchStage.connected) {
+      _previousSteps = 0;
+    }
 
     final wasDisconnecting =
         oldWidget.watchState.stage == KyraWatchStage.disconnecting;
@@ -95,8 +109,7 @@ class _HealthStatusRowState extends ConsumerState<HealthStatusRow>
     }
 
     final wasMerged = oldWidget.watchState.stage == KyraWatchStage.connected &&
-        (oldWidget.watchState.dataStatus == KyraWatchDataStatus.offline ||
-            oldWidget.watchState.dataStatus == KyraWatchDataStatus.notWorn);
+        oldWidget.watchState.dataStatus == KyraWatchDataStatus.offline;
     final nowMerged = _shouldMerge;
 
     if (!wasMerged && nowMerged) {
@@ -118,6 +131,7 @@ class _HealthStatusRowState extends ConsumerState<HealthStatusRow>
     _shakeAnim.dispose();
     _bandPulseAnim.dispose();
     _wordRevealAnim.dispose();
+    _hintPulseAnim.dispose();
     super.dispose();
   }
 
@@ -128,6 +142,8 @@ class _HealthStatusRowState extends ConsumerState<HealthStatusRow>
     final isConnecting = stage == KyraWatchStage.connecting;
     final isFailed = stage == KyraWatchStage.failed;
     final isDisconnecting = stage == KyraWatchStage.disconnecting;
+    final isWaiting =
+        isConnected && widget.watchState.dataStatus == KyraWatchDataStatus.waiting;
     final reading = widget.watchState.reading;
     final hasFirestoreError = widget.watchState.hasFirestoreError;
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
@@ -135,53 +151,110 @@ class _HealthStatusRowState extends ConsumerState<HealthStatusRow>
     final String sleepVal;
     final String sleepUnit;
     final String? sleepCaption;
+    final bool isSleepingNow;
 
     final String stepsVal;
     final String stepsUnit;
     final String? stepsCaption;
+    final int? targetSteps;
 
     final String oxygenVal;
     final String oxygenUnit;
+    final String? oxygenCaption;
+    final bool oxygenWearHint;
 
     final String hrVal;
     final String hrUnit;
     final String? hrCaption;
+    final bool hrWearHint;
 
     if (!isConnected && !isDisconnecting) {
       sleepVal = '--';
       sleepUnit = 'No data';
       sleepCaption = null;
+      isSleepingNow = false;
 
       stepsVal = '--';
       stepsUnit = 'No data';
       stepsCaption = null;
+      targetSteps = null;
 
       oxygenVal = '--';
       oxygenUnit = 'No data';
+      oxygenCaption = null;
+      oxygenWearHint = false;
 
       hrVal = '--';
       hrUnit = 'No data';
       hrCaption = null;
-    } else {
-      sleepVal = '0';
-      sleepUnit = 'h';
-      sleepCaption = 'Not tracked by watch';
+      hrWearHint = false;
+    } else if (isWaiting) {
+      sleepVal = 'Connecting...';
+      sleepUnit = '';
+      sleepCaption = null;
+      isSleepingNow = false;
 
-      stepsVal = '0';
+      stepsVal = 'Connecting...';
       stepsUnit = '';
-      stepsCaption = 'Not tracked by watch';
+      stepsCaption = null;
+      targetSteps = null;
+
+      oxygenVal = 'Connecting...';
+      oxygenUnit = '';
+      oxygenCaption = null;
+      oxygenWearHint = false;
+
+      hrVal = 'Connecting...';
+      hrUnit = '';
+      hrCaption = null;
+      hrWearHint = false;
+    } else {
+      final h = reading?.sleepHours ?? 0;
+      final m = reading?.sleepMinutes ?? 0;
+      isSleepingNow = reading?.isSleeping ?? false;
+
+      if (h == 0 && m == 0 && !isSleepingNow) {
+        sleepVal = '0 h';
+        sleepUnit = '';
+        sleepCaption = 'Not recorded yet';
+      } else if (h == 0) {
+        sleepVal = '$m m';
+        sleepUnit = '';
+        sleepCaption = isSleepingNow ? 'Sleeping' : null;
+      } else {
+        sleepVal = '$h h $m m';
+        sleepUnit = '';
+        sleepCaption = isSleepingNow ? 'Sleeping' : null;
+      }
+
+      if (reading != null && reading.hasSteps) {
+        targetSteps = reading.steps;
+        stepsVal = NumberFormat('#,###').format(reading.steps);
+        stepsUnit = 'steps';
+        stepsCaption = null;
+      } else {
+        targetSteps = null;
+        stepsVal = '--';
+        stepsUnit = '';
+        stepsCaption = null;
+      }
 
       final spo2Ok =
           reading != null && reading.spo2Valid && reading.spo2 != null;
       oxygenVal = spo2Ok ? '${reading.spo2}' : '--';
-      oxygenUnit = spo2Ok ? '%' : 'Measuring...';
+      oxygenUnit = spo2Ok ? '%' : '';
+      oxygenWearHint = !spo2Ok;
+      oxygenCaption = spo2Ok ? null : 'Wear Kyra snugly to measure';
 
       final bpmOk = reading != null && reading.bpmValid && reading.bpm != null;
       hrVal = bpmOk ? '${reading.bpm}' : '--';
-      hrUnit = bpmOk ? 'BPM' : 'Measuring...';
-      hrCaption = bpmOk && (reading.motion?.trim().isNotEmpty ?? false)
-          ? reading.motion!.trim()
-          : null;
+      hrUnit = bpmOk ? 'BPM' : '';
+      hrWearHint = !bpmOk;
+      hrCaption = bpmOk
+          ? ((reading.motion?.trim().isNotEmpty ?? false)
+              ? reading.motion!.trim()
+              : null)
+          : 'Wear Kyra snugly to measure';
     }
 
     final cards = <({
@@ -191,14 +264,22 @@ class _HealthStatusRowState extends ConsumerState<HealthStatusRow>
       String? caption,
       Color color,
       Color textColor,
+      bool isWaitingShimmer,
+      int? targetSteps,
+      bool isSleeping,
+      bool pulseCaption,
     })>[
       (
-        label: 'Avg Sleep',
+        label: 'Sleep',
         value: sleepVal,
         unit: sleepUnit,
         caption: sleepCaption,
         color: AppColors.accentOrange,
         textColor: AppColors.textDark,
+        isWaitingShimmer: isWaiting,
+        targetSteps: null,
+        isSleeping: isSleepingNow,
+        pulseCaption: false,
       ),
       (
         label: 'Steps',
@@ -207,14 +288,22 @@ class _HealthStatusRowState extends ConsumerState<HealthStatusRow>
         caption: stepsCaption,
         color: AppColors.accentCoral,
         textColor: AppColors.pureWhite,
+        isWaitingShimmer: isWaiting,
+        targetSteps: targetSteps,
+        isSleeping: false,
+        pulseCaption: false,
       ),
       (
         label: 'Oxygen Level',
         value: oxygenVal,
         unit: oxygenUnit,
-        caption: null,
+        caption: oxygenCaption,
         color: AppColors.paleGreenCard,
         textColor: AppColors.darkGreen,
+        isWaitingShimmer: isWaiting,
+        targetSteps: null,
+        isSleeping: false,
+        pulseCaption: oxygenWearHint,
       ),
       (
         label: 'Heart Rate',
@@ -223,12 +312,14 @@ class _HealthStatusRowState extends ConsumerState<HealthStatusRow>
         caption: hrCaption,
         color: AppColors.accentPink,
         textColor: AppColors.textDark,
+        isWaitingShimmer: isWaiting,
+        targetSteps: null,
+        isSleeping: false,
+        pulseCaption: hrWearHint,
       ),
     ];
 
-    final subline = widget.watchState.dataStatus == KyraWatchDataStatus.notWorn
-        ? "Kyra is on, but can't read your pulse"
-        : "Kyra isn't sending data";
+    const subline = "Kyra isn't sending data";
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -453,7 +544,7 @@ class _HealthStatusRowState extends ConsumerState<HealthStatusRow>
                 final totalW = constraints.maxWidth;
                 const overlap = 10.0;
                 final cardW = (totalW + overlap * 3) / 4;
-                const cardH = 92.0;
+                const cardH = 96.0;
 
                 return SizedBox(
                   width: totalW,
@@ -606,6 +697,10 @@ class _HealthStatusRowState extends ConsumerState<HealthStatusRow>
       String? caption,
       Color color,
       Color textColor,
+      bool isWaitingShimmer,
+      int? targetSteps,
+      bool isSleeping,
+      bool pulseCaption,
     }) card,
     required double cardW,
     required double cardH,
@@ -677,58 +772,48 @@ class _HealthStatusRowState extends ConsumerState<HealthStatusRow>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      AnimatedSwitcher(
-                        duration: Duration(
-                          milliseconds: reducedMotion ? 100 : 240,
-                        ),
-                        transitionBuilder: (child, anim) => FadeTransition(
-                          opacity: anim,
-                          child: child,
-                        ),
-                        child: FittedBox(
-                          key: ValueKey(
-                            '${card.label}_${displayValue}_${card.unit}',
+                      if (card.isWaitingShimmer)
+                        _buildConnectingShimmer(
+                          textColor: card.textColor,
+                          reducedMotion: reducedMotion,
+                        )
+                      else if (card.targetSteps != null && !isDisconnecting)
+                        TweenAnimationBuilder<int>(
+                          tween: IntTween(
+                            begin: _previousSteps,
+                            end: card.targetSteps!,
                           ),
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.bottomLeft,
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
-                            children: [
-                              Text(
-                                displayValue,
-                                style: GoogleFonts.inter(
-                                  fontSize: 21,
-                                  fontWeight: FontWeight.w600,
-                                  color: card.textColor,
-                                ),
-                              ),
-                              if (card.unit.isNotEmpty) ...[
-                                const SizedBox(width: 3),
-                                Text(
-                                  card.unit,
-                                  style: GoogleFonts.inter(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w500,
-                                    color:
-                                        card.textColor.withValues(alpha: 0.85),
-                                  ),
-                                ),
-                              ],
-                            ],
+                          duration: Duration(
+                            milliseconds: reducedMotion ? 0 : 420,
                           ),
+                          curve: Curves.easeOutCubic,
+                          builder: (context, animatedVal, _) {
+                            final formatted =
+                                NumberFormat('#,###').format(animatedVal);
+                            return _buildValueRow(
+                              displayValue: formatted,
+                              unit: card.unit,
+                              textColor: card.textColor,
+                              reducedMotion: reducedMotion,
+                              keyId: '${card.label}_steps',
+                            );
+                          },
+                        )
+                      else
+                        _buildValueRow(
+                          displayValue: displayValue,
+                          unit: card.unit,
+                          textColor: card.textColor,
+                          reducedMotion: reducedMotion,
+                          keyId: '${card.label}_${displayValue}_${card.unit}',
                         ),
-                      ),
                       if (card.caption != null && card.caption!.isNotEmpty)
-                        Text(
-                          card.caption!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.inter(
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.w500,
-                            color: card.textColor.withValues(alpha: 0.72),
-                          ),
+                        _buildCaption(
+                          caption: card.caption!,
+                          textColor: card.textColor,
+                          isSleeping: card.isSleeping,
+                          pulseCaption: card.pulseCaption,
+                          reducedMotion: reducedMotion,
                         ),
                     ],
                   ),
@@ -738,6 +823,134 @@ class _HealthStatusRowState extends ConsumerState<HealthStatusRow>
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildConnectingShimmer({
+    required Color textColor,
+    required bool reducedMotion,
+  }) {
+    final label = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(
+        'Connecting...',
+        maxLines: 1,
+        style: GoogleFonts.inter(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: textColor.withValues(alpha: 0.85),
+        ),
+      ),
+    );
+    if (reducedMotion) return label;
+    return Shimmer.fromColors(
+      baseColor: textColor.withValues(alpha: 0.55),
+      highlightColor: textColor,
+      period: const Duration(milliseconds: 1400),
+      child: label,
+    );
+  }
+
+  Widget _buildValueRow({
+    required String displayValue,
+    required String unit,
+    required Color textColor,
+    required bool reducedMotion,
+    required String keyId,
+  }) {
+    return AnimatedSwitcher(
+      duration: Duration(
+        milliseconds: reducedMotion ? 80 : 240,
+      ),
+      transitionBuilder: (child, anim) => FadeTransition(
+        opacity: anim,
+        child: child,
+      ),
+      child: FittedBox(
+        key: ValueKey(keyId),
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.bottomLeft,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(
+              displayValue,
+              style: GoogleFonts.inter(
+                fontSize: 20,
+                fontWeight: FontWeight.w600,
+                color: textColor,
+              ),
+            ),
+            if (unit.isNotEmpty) ...[
+              const SizedBox(width: 3),
+              Text(
+                unit,
+                style: GoogleFonts.inter(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w500,
+                  color: textColor.withValues(alpha: 0.85),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCaption({
+    required String caption,
+    required Color textColor,
+    required bool isSleeping,
+    required bool pulseCaption,
+    required bool reducedMotion,
+  }) {
+    final textWidget = Text(
+      caption,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: GoogleFonts.inter(
+        fontSize: 8.5,
+        fontWeight: FontWeight.w500,
+        height: 1.15,
+        color: textColor.withValues(alpha: 0.78),
+      ),
+    );
+
+    if (!isSleeping && !pulseCaption) {
+      return textWidget;
+    }
+
+    return AnimatedBuilder(
+      animation: _hintPulseAnim,
+      builder: (context, _) {
+        final pulse = reducedMotion ? 1.0 : 0.65 + 0.35 * _hintPulseAnim.value;
+        final moonScale =
+            reducedMotion ? 1.0 : 0.92 + 0.16 * _hintPulseAnim.value;
+
+        return Opacity(
+          opacity: pulse,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (isSleeping) ...[
+                Transform.scale(
+                  scale: moonScale,
+                  child: Icon(
+                    Icons.nightlight_round,
+                    size: 10,
+                    color: textColor.withValues(alpha: 0.85),
+                  ),
+                ),
+                const SizedBox(width: 3),
+              ],
+              Flexible(child: textWidget),
+            ],
+          ),
+        );
+      },
     );
   }
 }

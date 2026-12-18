@@ -354,15 +354,15 @@ class SyncoStateView extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (isLoading)
-                const CircularProgressIndicator(color: AppColors.softPurple)
+                const CircularProgressIndicator(color: AppColors.accentPink)
               else
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: const BoxDecoration(
-                    color: AppColors.softLavender,
+                    color: AppColors.babyPink,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(icon, size: 32, color: AppColors.softPurple),
+                  child: Icon(icon, size: 32, color: AppColors.accentPink),
                 ),
               const SizedBox(height: 14),
               Text(
@@ -394,4 +394,116 @@ class SyncoStateView extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Consistent section header with serif title and optional muted subtitle.
+class SyncoSectionHeader extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+
+  const SyncoSectionHeader({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: GoogleFonts.playfairDisplay(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.darkGreen,
+                ),
+              ),
+              if (subtitle != null && subtitle!.trim().isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  subtitle!,
+                  style: GoogleFonts.inter(
+                    fontSize: 12.5,
+                    color: AppColors.textMedium,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (trailing != null) ...[
+          const SizedBox(width: AppSpacing.sm),
+          trailing!,
+        ],
+      ],
+    );
+  }
+}
+
+/// Compact palette status pill for badges across screens.
+class SyncoStatusBadge extends StatelessWidget {
+  final String label;
+  final Color backgroundColor;
+  final Color foregroundColor;
+
+  const SyncoStatusBadge({
+    super.key,
+    required this.label,
+    this.backgroundColor = AppColors.successBg,
+    this.foregroundColor = AppColors.success,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: GoogleFonts.inter(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          color: foregroundColor,
+        ),
+      ),
+    );
+  }
+}
+
+/// Standard SYNCO snackbar helper.
+void showSyncoSnackBar(
+  BuildContext context, {
+  required String message,
+  bool isError = false,
+}) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(
+        message,
+        style: GoogleFonts.inter(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w600,
+          color: AppColors.pureWhite,
+        ),
+      ),
+      backgroundColor: isError ? AppColors.error : AppColors.darkGreen,
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.md),
+      ),
+    ),
+  );
 }

@@ -26,7 +26,6 @@ enum KyraWatchStage {
 enum KyraWatchDataStatus {
   waiting,
   offline,
-  notWorn,
   live,
 }
 
@@ -44,9 +43,14 @@ class KyraWatchReading {
   final int? bpm;
   final bool bpmValid;
   final String? hrSource;
+  final bool isSleeping;
   final String? motion;
+  final int sleepHours;
+  final int sleepMinutes;
   final int? spo2;
   final bool spo2Valid;
+  final int steps;
+  final bool hasSteps;
   final int uptimeMs;
 
   const KyraWatchReading({
@@ -54,37 +58,85 @@ class KyraWatchReading {
     required this.bpm,
     required this.bpmValid,
     required this.hrSource,
+    this.isSleeping = false,
     required this.motion,
+    this.sleepHours = 0,
+    this.sleepMinutes = 0,
     required this.spo2,
     required this.spo2Valid,
+    this.steps = 0,
+    this.hasSteps = true,
     required this.uptimeMs,
   });
 
   bool get hasValidVitals => bpmValid || spo2Valid;
 
-  bool get isNotWornSignal =>
-      (!bpmValid && !spo2Valid) ||
-      (hrSource?.trim().toUpperCase() == 'NONE');
+  static int? _parseNonNegativeInt(dynamic v) {
+    if (v is! num || !v.isFinite || v < 0) return null;
+    return v.toInt();
+  }
 
   static KyraWatchReading? fromMap(Map<String, dynamic>? data) {
     if (data == null) return null;
-    final uptimeRaw = data['uptimeMs'];
-    final uptime = uptimeRaw is num ? uptimeRaw.toInt() : null;
+    final uptime = _parseNonNegativeInt(data['uptimeMs']);
     if (uptime == null) return null;
 
-    int? toInt(dynamic v) => v is num ? v.toInt() : null;
+    final parsedSteps = _parseNonNegativeInt(data['steps']);
+    final parsedSleepHours = _parseNonNegativeInt(data['sleepHours']) ?? 0;
+    final parsedSleepMinutes = _parseNonNegativeInt(data['sleepMinutes']) ?? 0;
 
     return KyraWatchReading(
-      activeSeconds: toInt(data['activeSeconds']) ?? 0,
-      bpm: toInt(data['bpm']),
+      activeSeconds: _parseNonNegativeInt(data['activeSeconds']) ?? 0,
+      bpm: _parseNonNegativeInt(data['bpm']),
       bpmValid: data['bpmValid'] == true,
       hrSource: data['hrSource']?.toString(),
+      isSleeping: data['isSleeping'] == true,
       motion: data['motion']?.toString(),
-      spo2: toInt(data['spo2']),
+      sleepHours: parsedSleepHours,
+      sleepMinutes: parsedSleepMinutes,
+      spo2: _parseNonNegativeInt(data['spo2']),
       spo2Valid: data['spo2Valid'] == true,
+      steps: parsedSteps ?? 0,
+      hasSteps: parsedSteps != null,
       uptimeMs: uptime,
     );
   }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is KyraWatchReading &&
+        other.activeSeconds == activeSeconds &&
+        other.bpm == bpm &&
+        other.bpmValid == bpmValid &&
+        other.hrSource == hrSource &&
+        other.isSleeping == isSleeping &&
+        other.motion == motion &&
+        other.sleepHours == sleepHours &&
+        other.sleepMinutes == sleepMinutes &&
+        other.spo2 == spo2 &&
+        other.spo2Valid == spo2Valid &&
+        other.steps == steps &&
+        other.hasSteps == hasSteps &&
+        other.uptimeMs == uptimeMs;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+        activeSeconds,
+        bpm,
+        bpmValid,
+        hrSource,
+        isSleeping,
+        motion,
+        sleepHours,
+        sleepMinutes,
+        spo2,
+        spo2Valid,
+        steps,
+        hasSteps,
+        uptimeMs,
+      );
 }
 
 class WatchConnectionSnapshot {
@@ -126,20 +178,40 @@ class WatchConnectionSnapshot {
           : (disconnectReason ?? this.disconnectReason),
     );
   }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is WatchConnectionSnapshot &&
+        other.stage == stage &&
+        other.dataStatus == dataStatus &&
+        other.reading == reading &&
+        other.errorMessage == errorMessage &&
+        other.hasFirestoreError == hasFirestoreError &&
+        other.disconnectReason == disconnectReason;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+        stage,
+        dataStatus,
+        reading,
+        errorMessage,
+        hasFirestoreError,
+        disconnectReason,
+      );
 }
 
-/// Evaluates `waiting` / `offline` / `notWorn` / `live` with a ~3s debounce
+/// Evaluates `waiting` / `offline` / `live` with a ~3s debounce
 /// so transient fluctuations do not flicker the 4-card merge animation.
 class WatchDataStatusEvaluator {
   final Duration waitingWindow;
   final Duration offlineAfter;
-  final Duration notWornAfter;
   final Duration debounceDuration;
 
   DateTime? _connectedAt;
   int? _lastUptimeMs;
   DateTime? _lastUptimeChangeAt;
-  DateTime? _notWornSince;
 
   KyraWatchDataStatus _committed = KyraWatchDataStatus.waiting;
   KyraWatchDataStatus? _pending;
@@ -148,7 +220,6 @@ class WatchDataStatusEvaluator {
   WatchDataStatusEvaluator({
     this.waitingWindow = const Duration(seconds: 5),
     this.offlineAfter = const Duration(seconds: 10),
-    this.notWornAfter = const Duration(seconds: 6),
     this.debounceDuration = const Duration(seconds: 3),
   });
 
@@ -158,7 +229,6 @@ class WatchDataStatusEvaluator {
     _connectedAt = now;
     _lastUptimeMs = null;
     _lastUptimeChangeAt = null;
-    _notWornSince = null;
     _committed = KyraWatchDataStatus.waiting;
     _pending = null;
     _pendingSince = null;
@@ -231,23 +301,10 @@ class WatchDataStatusEvaluator {
 
     final lastChange = _lastUptimeChangeAt ?? now;
     if (now.difference(lastChange) > offlineAfter) {
-      _notWornSince = null;
       return KyraWatchDataStatus.offline;
     }
 
-    if (reading.hasValidVitals && !reading.isNotWornSignal) {
-      _notWornSince = null;
-      return KyraWatchDataStatus.live;
-    }
-
-    _notWornSince ??= now;
-    if (now.difference(_notWornSince!) > notWornAfter) {
-      return KyraWatchDataStatus.notWorn;
-    }
-
-    return _committed == KyraWatchDataStatus.live
-        ? KyraWatchDataStatus.live
-        : KyraWatchDataStatus.waiting;
+    return KyraWatchDataStatus.live;
   }
 }
 
@@ -295,7 +352,7 @@ class SimulatedWatchConnection implements WatchConnection {
   WatchConnectionSnapshot get currentSnapshot => _snapshot;
 
   void _emit(WatchConnectionSnapshot next) {
-    if (_disposed) return;
+    if (_disposed || next == _snapshot) return;
     _snapshot = next;
     _controller.add(next);
   }

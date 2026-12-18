@@ -470,9 +470,9 @@ class _PeriodCycleOverviewCardState extends State<PeriodCycleOverviewCard> {
     } else if (widget.daysUntilNextPeriod == 0) {
       nextPeriodText = 'Due today';
     } else if (widget.daysUntilNextPeriod == 1) {
-      nextPeriodText = 'In 1 Day';
+      nextPeriodText = 'In 1 day';
     } else {
-      nextPeriodText = 'In ${widget.daysUntilNextPeriod} Days';
+      nextPeriodText = 'In ${widget.daysUntilNextPeriod} days';
     }
 
     final String fertilityText =
@@ -481,9 +481,11 @@ class _PeriodCycleOverviewCardState extends State<PeriodCycleOverviewCard> {
             : 'Need more logs';
 
     final String ovulationText = widget.isCycleLengthKnown
-        ? (widget.daysUntilOvulation == 1
-            ? 'In 1 Day'
-            : 'In ${widget.daysUntilOvulation} Days')
+        ? (widget.daysUntilOvulation == 0
+            ? 'Today'
+            : (widget.daysUntilOvulation == 1
+                ? 'In 1 day'
+                : 'In ${widget.daysUntilOvulation} days'))
         : 'Need more logs';
 
     return Container(

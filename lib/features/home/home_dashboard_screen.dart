@@ -119,7 +119,6 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
     final statusDesc = switch (watchState.dataStatus) {
       KyraWatchDataStatus.live => 'Receiving live readings from Kyra',
       KyraWatchDataStatus.waiting => 'Waiting for readings from Kyra...',
-      KyraWatchDataStatus.notWorn => 'Kyra is on, waiting for pulse signal',
       KyraWatchDataStatus.offline => "Kyra isn't sending data right now",
     };
 
@@ -446,7 +445,7 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
                           )
                         : const SizedBox.shrink(),
                   ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: AppSpacing.xl),
 
                   // 4. HEALTH STATUS: 4 OVERLAPPING COLORED CARDS + "Connect Kyra" pill
                   HealthStatusRow(
@@ -457,7 +456,7 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
                         .read(kyraWatchControllerProvider.notifier)
                         .retryListener(),
                   ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: AppSpacing.xl),
 
                   // 5. PERIOD CYCLE OVERVIEW
                   if (cycleState.isLoading)
